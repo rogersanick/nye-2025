@@ -1,12 +1,14 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { upload } from '@vercel/blob/client'
 import CatPortrait from '../components/CatPortrait'
-import OutcomeLantern from '../components/OutcomeLantern'
+import HowItWent from '../components/HowItWent'
 import { getFullGoals, sendUpdate, usePolling } from '../lib/api'
-import { CATS, OUTCOMES, YEAR, type FullGoal, type FullPastGoal } from '../lib/party'
+import { CATS, YEAR, type FullGoal, type FullPastGoal } from '../lib/party'
 
 const PASSWORD_KEY = 'greg-password'
 const READ_KEY = `greg-read-${YEAR}`
+/** The free storage holds 1 GB and stops working when it is full. */
+const BIGGEST = 900_000_000
 
 function readStore(store: () => Storage, key: string) {
   try {
@@ -32,7 +34,7 @@ export default function Greg() {
     goals: [],
     past: [],
   })
-  const [lastYear, setLastYear] = useState(false)
+  const [chosen, setChosen] = useState<'past' | 'new' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [read, setRead] = useState<string[]>(() => {
     try {
@@ -54,11 +56,20 @@ export default function Greg() {
     }
   }, [password])
 
-  const goals: (FullGoal | FullPastGoal)[] = lastYear ? lists.past : lists.goals
+  const { goals, past } = lists
+  // First how last year went, then the new goals. Once he has started reading, start there.
+  const started = goals.some((g) => read.includes(g.id))
+  const lastYear = past.length > 0 && (chosen ? chosen === 'past' : !started)
+  const top = useRef<HTMLElement>(null)
+  const show = (which: 'past' | 'new') => {
+    setChosen(which)
+    requestAnimationFrame(() => top.current?.scrollIntoView({ block: 'start' }))
+  }
 
   const toggleRead = (id: string) => {
     const next = read.includes(id) ? read.filter((r) => r !== id) : [...read, id]
     setRead(next)
+    setChosen('new')
     writeStore(() => localStorage, READ_KEY, JSON.stringify(next))
   }
 
@@ -79,73 +90,32 @@ export default function Greg() {
       {open ? (
         <div className="mt-8 grid items-start gap-8 lg:grid-cols-[1.5fr_1fr]">
           <Refresh load={load} />
-          <section>
-            {lists.past.length ? (
-              <div className="mb-6 flex gap-2" role="group" aria-label="Which goals">
-                {[false, true].map((old) => (
+          <section ref={top} className="scroll-mt-4">
+            {past.length ? (
+              <div className="mb-6 flex gap-2" role="group" aria-label="What to read">
+                {(['past', 'new'] as const).map((which, i) => (
                   <button
-                    key={String(old)}
+                    key={which}
                     type="button"
-                    aria-pressed={lastYear === old}
-                    className={`button flex-1 px-3 ${lastYear === old ? 'button-red' : 'button-plain'}`}
-                    onClick={() => setLastYear(old)}
+                    aria-pressed={lastYear === (which === 'past')}
+                    className={`button flex-1 px-3 ${lastYear === (which === 'past') ? 'button-red' : 'button-plain'}`}
+                    onClick={() => show(which)}
                   >
-                    {old
-                      ? `Last year (${lists.past.length})`
-                      : `For ${YEAR} (${lists.goals.length})`}
+                    {i + 1}. {which === 'past' ? 'Last year' : `New goals (${goals.length})`}
                   </button>
                 ))}
               </div>
             ) : null}
-            <h2 className="font-display text-3xl text-gold">
-              {goals.length} {goals.length === 1 ? 'goal' : 'goals'},{' '}
-              {goals.filter((g) => read.includes(g.id)).length} read
-            </h2>
             {error ? (
-              <p role="alert" className="mt-3 text-lg text-lantern">
+              <p role="alert" className="mb-4 text-lg text-lantern">
                 {error}
               </p>
             ) : null}
-            {goals.length ? null : (
-              <p className="mt-4 text-lg">No goals yet. New ones appear here by themselves.</p>
+            {lastYear ? (
+              <HowItWent goals={past} onNext={() => show('new')} />
+            ) : (
+              <NewGoals goals={goals} read={read} onRead={toggleRead} />
             )}
-            <ol className="mt-5 space-y-4">
-              {goals.map((goal) => {
-                const done = read.includes(goal.id)
-                const cat = CATS.find((c) => c.id === goal.cat)
-                return (
-                  <li key={goal.id} className={`silk p-5 sm:p-6 ${done ? 'opacity-60' : ''}`}>
-                    <div className="flex items-center gap-4">
-                      <CatPortrait
-                        cat={goal.cat}
-                        className="w-16 shrink-0 rounded-full border-2 border-gold"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <h3 className="break-words text-2xl font-bold leading-tight">
-                          {goal.title}
-                        </h3>
-                        <p className="break-words text-lg">
-                          {goal.display_name}. {cat?.name} brings {cat?.luck.toLowerCase()}.
-                        </p>
-                      </div>
-                    </div>
-                    <p className="mt-4 whitespace-pre-wrap break-words text-xl leading-relaxed">
-                      {goal.goal_text}
-                    </p>
-                    {'outcome' in goal ? <Outcome goal={goal} /> : null}
-                    <label className="mt-4 inline-flex cursor-pointer items-center gap-3 py-1 text-lg font-bold">
-                      <input
-                        type="checkbox"
-                        className="h-5 w-5 accent-cinnabar"
-                        checked={done}
-                        onChange={() => toggleRead(goal.id)}
-                      />
-                      Read aloud
-                    </label>
-                  </li>
-                )
-              })}
-            </ol>
           </section>
           <PostVideo password={password} />
         </div>
@@ -185,21 +155,60 @@ export default function Greg() {
   )
 }
 
-/** How a goal from last year went, in its owner's words. */
-function Outcome({ goal }: { goal: FullPastGoal }) {
-  const answer = OUTCOMES.find((o) => o.id === goal.outcome)
+/** The goals to read aloud tonight. */
+function NewGoals({
+  goals,
+  read,
+  onRead,
+}: {
+  goals: FullGoal[]
+  read: string[]
+  onRead: (id: string) => void
+}) {
   return (
-    <div className="mt-4 flex items-start gap-3 rounded-lg bg-ink p-4 text-silk">
-      <OutcomeLantern outcome={goal.outcome} className="h-10 shrink-0 text-gold" />
-      <div className="min-w-0">
-        <p className="text-lg font-bold">{answer?.label ?? 'No answer yet'}</p>
-        {goal.outcome_note ? (
-          <p className="whitespace-pre-wrap break-words text-xl leading-relaxed">
-            {goal.outcome_note}
-          </p>
-        ) : null}
-      </div>
-    </div>
+    <>
+      <h2 className="font-display text-3xl text-gold">
+        {goals.length} {goals.length === 1 ? 'goal' : 'goals'},{' '}
+        {goals.filter((g) => read.includes(g.id)).length} read
+      </h2>
+      {goals.length ? null : (
+        <p className="mt-4 text-lg">No goals yet. New ones appear here by themselves.</p>
+      )}
+      <ol className="mt-5 space-y-4">
+        {goals.map((goal) => {
+          const done = read.includes(goal.id)
+          const cat = CATS.find((c) => c.id === goal.cat)
+          return (
+            <li key={goal.id} className={`silk p-5 sm:p-6 ${done ? 'opacity-60' : ''}`}>
+              <div className="flex items-center gap-4">
+                <CatPortrait
+                  cat={goal.cat}
+                  className="w-16 shrink-0 rounded-full border-2 border-gold"
+                />
+                <div className="min-w-0 flex-1">
+                  <h3 className="break-words text-2xl font-bold leading-tight">{goal.title}</h3>
+                  <p className="break-words text-lg">
+                    {goal.display_name}. {cat?.name} brings {cat?.luck.toLowerCase()}.
+                  </p>
+                </div>
+              </div>
+              <p className="mt-4 whitespace-pre-wrap break-words text-xl leading-relaxed">
+                {goal.goal_text}
+              </p>
+              <label className="mt-4 inline-flex cursor-pointer items-center gap-3 py-1 text-lg font-bold">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 accent-cinnabar"
+                  checked={done}
+                  onChange={() => onRead(goal.id)}
+                />
+                Read aloud
+              </label>
+            </li>
+          )
+        })}
+      </ol>
+    </>
   )
 }
 
@@ -217,6 +226,21 @@ function PostVideo({ password }: { password: string }) {
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [posted, setPosted] = useState(false)
+  /** The file that is already in storage, so a second try does not send it again. */
+  const sent = useRef<{ file: File; url: string } | null>(null)
+  const busy = progress !== null
+
+  // Closing the page or a sleeping phone would stop the upload.
+  useEffect(() => {
+    if (!busy) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    const awake = navigator.wakeLock?.request('screen').catch(() => null)
+    return () => {
+      window.removeEventListener('beforeunload', warn)
+      void awake?.then((lock) => lock?.release())
+    }
+  }, [busy])
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -226,10 +250,17 @@ function PostVideo({ password }: { password: string }) {
       setError('Please choose a video, or paste a link to one.')
       return
     }
+    if (file && file.size > BIGGEST) {
+      setError(
+        `This video is ${(file.size / 1e9).toFixed(1)} GB, and only 0.9 GB fits here. Put it on YouTube as “unlisted” and paste the link.`,
+      )
+      return
+    }
     setProgress(0)
     try {
       let videoUrl = link.trim()
-      if (file) {
+      if (file && sent.current?.file === file) videoUrl = sent.current.url
+      else if (file) {
         const blob = await upload(`greg-${YEAR}/${file.name.replace(/[^\w.-]+/g, '-')}`, file, {
           access: 'public',
           handleUploadUrl: '/api/upload',
@@ -239,6 +270,7 @@ function PostVideo({ password }: { password: string }) {
           onUploadProgress: (p) => setProgress(p.percentage),
         })
         videoUrl = blob.url
+        sent.current = { file, url: blob.url }
       }
       await sendUpdate(password, { title, body, videoUrl })
       setPosted(true)
@@ -311,7 +343,8 @@ function PostVideo({ password }: { password: string }) {
           Posted. It is on the front page now.
         </p>
       ) : null}
-      <button className="button button-red w-full" type="submit" disabled={progress !== null}>
+      {file && busy ? <p className="text-lg">Keep this page open until it is done.</p> : null}
+      <button className="button button-red w-full" type="submit" disabled={busy}>
         {progress === null ? 'Post it' : file ? `Uploading ${Math.round(progress)}%` : 'Posting…'}
       </button>
     </form>

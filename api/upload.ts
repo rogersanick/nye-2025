@@ -13,7 +13,12 @@ export async function POST(request: Request) {
       request,
       onBeforeGenerateToken: async (_pathname, clientPayload) => {
         if (!isGreg(clientPayload)) throw new Error('That password is not right.')
-        return { allowedContentTypes: ['video/*'], addRandomSuffix: true }
+        // A long video on slow wifi can take hours.
+        return {
+          allowedContentTypes: ['video/*'],
+          addRandomSuffix: true,
+          validUntil: Date.now() + 6 * 60 * 60 * 1000,
+        }
       },
     })
     return json(result)
