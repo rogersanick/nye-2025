@@ -6,10 +6,11 @@ export function json(data: unknown, status = 200, headers: Record<string, string
   return Response.json(data, { status, headers: { 'cache-control': 'no-store', ...headers } })
 }
 
-/** The name is from last year's site. It is only read here, so it never reaches the browser. */
+/** Capitals, spaces and dashes do not matter, so it is easy to type on a phone. */
 export function isGreg(password: string | null | undefined) {
-  const expected = process.env.VITE_GREG_PAGE_PASSWORD?.trim()
-  return Boolean(expected) && password?.trim() === expected
+  const plain = (text?: string | null) => text?.toLowerCase().replace(/[\s-]/g, '') ?? ''
+  const expected = plain(process.env.GREG_PASSWORD)
+  return expected !== '' && plain(password) === expected
 }
 
 export function clean(value: unknown, max: number) {

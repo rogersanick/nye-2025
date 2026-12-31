@@ -1,8 +1,9 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { upload } from '@vercel/blob/client'
 import CatPortrait from '../components/CatPortrait'
+import OutcomeLantern from '../components/OutcomeLantern'
 import { getFullGoals, sendUpdate, usePolling } from '../lib/api'
-import { CATS, YEAR, type FullGoal } from '../lib/party'
+import { CATS, OUTCOMES, YEAR, type FullGoal, type FullPastGoal } from '../lib/party'
 
 const PASSWORD_KEY = 'greg-password'
 const READ_KEY = `greg-read-${YEAR}`
@@ -27,7 +28,11 @@ export default function Greg() {
     () => readStore(() => sessionStorage, PASSWORD_KEY) ?? '',
   )
   const [open, setOpen] = useState(false)
-  const [goals, setGoals] = useState<FullGoal[]>([])
+  const [lists, setLists] = useState<{ goals: FullGoal[]; past: FullPastGoal[] }>({
+    goals: [],
+    past: [],
+  })
+  const [lastYear, setLastYear] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [read, setRead] = useState<string[]>(() => {
     try {
@@ -40,7 +45,7 @@ export default function Greg() {
   const load = useCallback(async () => {
     if (!password) return
     try {
-      setGoals(await getFullGoals(password))
+      setLists(await getFullGoals(password))
       setOpen(true)
       setError(null)
       writeStore(() => sessionStorage, PASSWORD_KEY, password)
@@ -48,6 +53,8 @@ export default function Greg() {
       setError((e as Error).message)
     }
   }, [password])
+
+  const goals: (FullGoal | FullPastGoal)[] = lastYear ? lists.past : lists.goals
 
   const toggleRead = (id: string) => {
     const next = read.includes(id) ? read.filter((r) => r !== id) : [...read, id]
@@ -73,6 +80,23 @@ export default function Greg() {
         <div className="mt-8 grid items-start gap-8 lg:grid-cols-[1.5fr_1fr]">
           <Refresh load={load} />
           <section>
+            {lists.past.length ? (
+              <div className="mb-6 flex gap-2" role="group" aria-label="Which goals">
+                {[false, true].map((old) => (
+                  <button
+                    key={String(old)}
+                    type="button"
+                    aria-pressed={lastYear === old}
+                    className={`button flex-1 px-3 ${lastYear === old ? 'button-red' : 'button-plain'}`}
+                    onClick={() => setLastYear(old)}
+                  >
+                    {old
+                      ? `Last year (${lists.past.length})`
+                      : `For ${YEAR} (${lists.goals.length})`}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <h2 className="font-display text-3xl text-gold">
               {goals.length} {goals.length === 1 ? 'goal' : 'goals'},{' '}
               {goals.filter((g) => read.includes(g.id)).length} read
@@ -108,6 +132,7 @@ export default function Greg() {
                     <p className="mt-4 whitespace-pre-wrap break-words text-xl leading-relaxed">
                       {goal.goal_text}
                     </p>
+                    {'outcome' in goal ? <Outcome goal={goal} /> : null}
                     <label className="mt-4 inline-flex cursor-pointer items-center gap-3 py-1 text-lg font-bold">
                       <input
                         type="checkbox"
@@ -134,11 +159,13 @@ export default function Greg() {
         >
           <label className="block">
             <span className="field-label">Password</span>
-            <span className="field-hint">Same as last year.</span>
             <input
               className="field"
-              type="password"
-              autoComplete="current-password"
+              type="text"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -155,6 +182,24 @@ export default function Greg() {
         </form>
       )}
     </main>
+  )
+}
+
+/** How a goal from last year went, in its owner's words. */
+function Outcome({ goal }: { goal: FullPastGoal }) {
+  const answer = OUTCOMES.find((o) => o.id === goal.outcome)
+  return (
+    <div className="mt-4 flex items-start gap-3 rounded-lg bg-ink p-4 text-silk">
+      <OutcomeLantern outcome={goal.outcome} className="h-10 shrink-0 text-gold" />
+      <div className="min-w-0">
+        <p className="text-lg font-bold">{answer?.label ?? 'No answer yet'}</p>
+        {goal.outcome_note ? (
+          <p className="whitespace-pre-wrap break-words text-xl leading-relaxed">
+            {goal.outcome_note}
+          </p>
+        ) : null}
+      </div>
+    </div>
   )
 }
 

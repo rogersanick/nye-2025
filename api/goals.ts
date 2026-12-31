@@ -1,7 +1,7 @@
 import { CATS, DEADLINE, LIMITS, YEAR } from '../src/lib/party.js'
 import { clean, isGreg, json, sql } from './_lib/server.js'
 
-/** Everyone gets names and titles. Greg, with the password, also gets the full text. */
+/** Everyone gets names and titles. Greg, with the password, also gets the full text and last year. */
 export async function GET(request: Request) {
   const password = request.headers.get('x-greg-password')
   if (password !== null) {
@@ -9,7 +9,10 @@ export async function GET(request: Request) {
     const goals = await sql`
       select id, display_name, title, goal_text, cat, created_at
       from goals where year = ${YEAR} order by created_at asc`
-    return json({ goals })
+    const past = await sql`
+      select id, display_name, title, goal_text, cat, created_at, outcome, outcome_note
+      from goals where year = ${YEAR - 1} order by created_at asc`
+    return json({ goals, past })
   }
 
   const goals = await sql`

@@ -21,7 +21,8 @@ npm run dev                # site and /api together
 - **Site:** React, Vite, Tailwind and react-three-fiber. `src/pages/Party.tsx` is the page and `src/scene` is the 3D.
 - **3D in the page:** 3D things follow empty boxes marked `data-slot`, so CSS decides where they go (`src/scene/slots.ts`).
 - **Server:** functions in `/api`. Goals and updates are in Neon Postgres (`db/schema.sql`), videos in Vercel Blob.
-- **Greg:** `/greg`, with the password in `VITE_GREG_PAGE_PASSWORD`. He sees the full goals, ticks them off as he reads, and posts his video or a YouTube link.
+- **Greg:** `/greg`, with the password in `GREG_PASSWORD`. He sees the full goals, this year's and last year's, ticks them off as he reads, and posts his video or a YouTube link.
+- **Last year's goals:** `npm run import:last-year` brings them in (see the top of `scripts/import-last-year.mjs`). The section on the page appears once there are any. People say how it went, without logging in.
 - **Dates:** the year and the closing time are in `src/lib/party.ts`. Goals are stored by year, so older ones stay.
 - **The cats:** each is a painting in `art/` that gets volume, a skeleton, eyelids and animations in Blender. `scripts/cats/build.sh` rebuilds them (needs Blender and `uv`). Bones are in `scripts/cats/cats.py` and movements in `scripts/cats/motion.py`.
 - **The story:** the Chinese folk tale of the Great Race. The words are in `Party.tsx`, the tapestry for each part in `Scene.tsx`.

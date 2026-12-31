@@ -5,7 +5,7 @@ export const YEAR = 2027
 /** Goals lock at 9:00 PM Eastern on December 31, 2026 (7:00 PM in Denver). */
 export const DEADLINE = new Date('2027-01-01T02:00:00Z')
 
-export const LIMITS = { name: 60, title: 90, text: 3000 }
+export const LIMITS = { name: 60, title: 90, text: 3000, note: 600 }
 
 export type CatId =
   | 'ember'
@@ -40,6 +40,20 @@ export type PublicGoal = {
 }
 
 export type FullGoal = PublicGoal & { goal_text: string }
+
+export type OutcomeId = 'yes' | 'partly' | 'no'
+
+/** How a goal from last year went. `light` is how full its lantern is. */
+export const OUTCOMES: { id: OutcomeId; label: string; ask: string; light: number }[] = [
+  { id: 'yes', label: 'Did it', ask: 'What was it like?', light: 1 },
+  { id: 'partly', label: 'Got partway', ask: 'How far did you get?', light: 0.5 },
+  { id: 'no', label: 'Not this year', ask: 'What happened instead?', light: 0 },
+]
+
+/** A goal from last year. outcome is null until its owner says how it went. */
+export type PastGoal = PublicGoal & { outcome: OutcomeId | null; outcome_note: string | null }
+
+export type FullPastGoal = PastGoal & { goal_text: string }
 
 export type GregUpdate = {
   id: string
