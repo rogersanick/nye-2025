@@ -168,7 +168,7 @@ export default function GoalForm({
             </p>
           ) : null}
           <button type="submit" className="button button-red w-full" disabled={sending}>
-            {sending ? 'Lighting…' : 'Light my lantern'}
+            {sending ? 'Sending…' : 'Submit my goal'}
           </button>
         </div>
       </form>

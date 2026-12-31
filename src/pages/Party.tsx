@@ -139,7 +139,10 @@ export default function Party() {
           <LiveStage onGone={onGone} />
         ) : (
           <section className="mx-auto grid min-h-svh max-w-6xl content-center items-center gap-4 px-5 py-6 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
-            <div data-slot="gate" className="h-[44svh] w-full lg:order-2 lg:h-[78svh]" />
+            <div
+              data-slot="gate"
+              className="h-[calc(100svh-31rem)] min-h-44 w-full lg:order-2 lg:h-[78svh]"
+            />
             <div className="shade">
               <h1 className="font-display leading-none">
                 <span className="block text-[2.9rem] sm:text-6xl xl:text-7xl">NYE 2026 Goals</span>
@@ -151,29 +154,26 @@ export default function Party() {
                 Send in your goal for 2027. Tonight at 9:30 PM Eastern, Greg reads every goal aloud,
                 live from Denver, with commentary. Next year, you will be held accountable.
               </p>
-              <div className="mt-6 flex flex-wrap gap-3">
+              <div className="mt-6 grid max-w-lg gap-3 sm:auto-cols-fr sm:grid-flow-col">
                 {update ? (
-                  <a href="#greg" className="button button-red">
+                  <a href="#greg" className="button button-red min-h-14 text-xl">
                     Watch Greg
                   </a>
                 ) : null}
                 {closed ? null : (
-                  <a href="#goal" className={`button ${update ? 'button-plain' : 'button-red'}`}>
-                    Send up a goal
+                  <a
+                    href="#goal"
+                    className={`button min-h-14 text-xl ${update ? 'button-plain' : 'button-red'}`}
+                  >
+                    Submit a goal
                   </a>
                 )}
-                <a href="#story" className="button button-plain">
-                  Hear the story
-                </a>
-              </div>
-              {past.length ? (
-                <p className="mt-5 text-lg">
-                  Made a goal last year?{' '}
-                  <a href="/last-year" className="link">
-                    Say how it went
+                {past.length ? (
+                  <a href="/last-year" className="button button-plain min-h-14 text-xl">
+                    See last year’s goals
                   </a>
-                </p>
-              ) : null}
+                ) : null}
+              </div>
               <div className="mt-6 text-lg">
                 {closed ? (
                   update ? (
@@ -225,7 +225,7 @@ export default function Party() {
           <div className="flex items-end justify-between gap-4">
             <div className="shade pb-6">
               <h2 className="font-display text-4xl leading-tight sm:text-6xl">
-                {closed ? 'Too late to wish' : 'Send up your goal'}
+                {closed ? 'Too late to wish' : 'Submit your goal'}
               </h2>
               {closed ? null : (
                 <p className="mt-2 max-w-md text-lg sm:text-xl">
