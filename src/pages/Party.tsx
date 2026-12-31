@@ -1,0 +1,242 @@
+import { lazy, Suspense, useCallback, useMemo, useState, type CSSProperties } from 'react'
+import CatPortrait from '../components/CatPortrait'
+import GoalForm from '../components/GoalForm'
+import GregVideo from '../components/GregVideo'
+import { getGoals, getUpdate, useNow, usePolling, useReducedMotion } from '../lib/api'
+import { CATS, DEADLINE, type CatId, type GregUpdate, type PublicGoal } from '../lib/party'
+import SceneFallback from '../scene/SceneFallback'
+
+// Loaded separately, so the text and form are ready before the 3D is.
+const Scene = lazy(() => import('../scene/Scene'))
+
+const STORY = [
+  {
+    art: 'race',
+    title: 'She slept through the race',
+    text: 'The old story goes that the animals once raced across a great river, and the first twelve home were each given a year. The cat had asked the rat to wake her. The rat did not. When she opened her eyes the race was over and every year was taken.',
+  },
+  {
+    art: 'gate',
+    title: 'So she took the moment in between',
+    text: 'A cat does not chase what has already left. She climbed to the pass where one year ends and the next begins, sat down in the middle of the gate, and would not move. No new year could get by without stepping over her. In the end they made it official. The twelve keep the years. The cat keeps the door.',
+  },
+  {
+    art: 'nine',
+    title: 'Nine lives, nine kinds of luck',
+    text: 'It is a big door, so she kept one life and gave the other eight a lantern each. On the last night of the year all nine come down the mountain to collect wishes. There is one rule: a wish only counts if it is written down and read aloud. For the reading aloud, they found a man in Denver.',
+  },
+]
+
+function timeLeft(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const days = Math.floor(s / 86400)
+  return `${days ? `${days}d ` : ''}${pad(Math.floor((s % 86400) / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`
+}
+
+export default function Party() {
+  const still = useReducedMotion()
+  const now = useNow()
+  const closed = now >= DEADLINE.getTime()
+
+  const [goals, setGoals] = useState<PublicGoal[]>([])
+  const [goalsError, setGoalsError] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const [update, setUpdate] = useState<GregUpdate | null>(null)
+  const [sent, setSent] = useState<{ count: number; cat: CatId } | null>(null)
+
+  const loadGoals = useCallback(() => {
+    getGoals().then(
+      (next) => {
+        setGoals(next)
+        setGoalsError(false)
+        setLoaded(true)
+      },
+      () => setGoalsError(true),
+    )
+  }, [])
+  const loadUpdate = useCallback(() => {
+    getUpdate().then(setUpdate, () => undefined)
+  }, [])
+  usePolling(loadGoals, 15)
+  usePolling(loadUpdate, 30)
+
+  const goalIds = useMemo(() => goals.map((g) => g.id), [goals])
+
+  const onSent = (goal: PublicGoal) => {
+    setGoals((prev) => [goal, ...prev.filter((g) => g.id !== goal.id)])
+    setSent((last) => ({ count: (last?.count ?? 0) + 1, cat: goal.cat }))
+  }
+
+  return (
+    <>
+      <div className="scene" aria-hidden="true">
+        <SceneFallback>
+          <Suspense fallback={null}>
+            <Scene goalIds={goalIds} sent={sent} still={still} />
+          </Suspense>
+        </SceneFallback>
+      </div>
+
+      <main className="relative overflow-x-clip">
+        <section className="mx-auto grid min-h-svh max-w-6xl content-center items-center gap-4 px-5 py-6 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
+          <div data-slot="gate" className="h-[44svh] w-full lg:order-2 lg:h-[78svh]" />
+          <div className="shade">
+            <h1 className="font-display text-[2.6rem] leading-[1.02] sm:text-6xl xl:text-7xl">
+              The Year of the <span className="text-gold">Thirteenth Cat</span>
+            </h1>
+            <p className="mt-4 max-w-lg text-lg sm:text-xl">
+              Write down your goal for 2027 and a lucky cat will carry it through the gate. Greg
+              reads them all aloud tonight. Next year, you will be held accountable.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              {update ? (
+                <a href="#greg" className="button button-red">
+                  Watch Greg
+                </a>
+              ) : null}
+              {closed ? null : (
+                <a href="#goal" className={`button ${update ? 'button-plain' : 'button-red'}`}>
+                  Send up a goal
+                </a>
+              )}
+              <a href="#story" className="button button-plain">
+                Hear the story
+              </a>
+            </div>
+            <p className="mt-6 text-lg">
+              {closed ? (
+                'The gate is closed. Happy New Year!'
+              ) : (
+                <>
+                  Gate closes in{' '}
+                  <strong className="lining-nums tabular-nums text-gold">
+                    {timeLeft(DEADLINE.getTime() - now)}
+                  </strong>
+                  <span className="block text-base text-silk/80">
+                    9:00 PM Eastern, 7:00 PM in Denver
+                  </span>
+                </>
+              )}
+            </p>
+          </div>
+        </section>
+
+        <section id="story" className="mx-auto max-w-6xl px-5 sm:px-8">
+          <h2 className="sr-only">The story of the thirteenth cat</h2>
+          {STORY.map((chapter, i) => (
+            <article
+              key={chapter.title}
+              className="grid items-center gap-2 py-10 lg:min-h-svh lg:grid-cols-2 lg:gap-14 lg:py-6"
+            >
+              <div
+                data-slot={`tapestry-${i}`}
+                style={{ '--painting': `url(/art/tapestry-${chapter.art}.webp)` } as CSSProperties}
+                className={`mx-auto h-[72svh] max-h-[36rem] w-full lg:h-[90svh] lg:max-h-none ${i % 2 ? 'lg:order-2' : ''}`}
+              />
+              <div className="shade">
+                <h3 className="font-display text-4xl leading-tight text-gold sm:text-5xl">
+                  {chapter.title}
+                </h3>
+                <p className="mt-4 max-w-lg text-lg leading-relaxed sm:text-xl sm:leading-relaxed">
+                  {chapter.text}
+                </p>
+              </div>
+            </article>
+          ))}
+        </section>
+
+        <section id="goal" className="mx-auto max-w-6xl scroll-mt-4 px-5 pb-20 pt-16 sm:px-8">
+          <div className="flex items-end justify-between gap-4">
+            <div className="shade pb-6">
+              <h2 className="font-display text-4xl leading-tight sm:text-6xl">
+                {closed ? 'Too late to wish' : 'Send up your goal'}
+              </h2>
+              {closed ? null : (
+                <p className="mt-2 max-w-md text-lg sm:text-xl">
+                  Pick a cat, say what you want, let it go.
+                </p>
+              )}
+            </div>
+            <div data-slot="form-cat" className="h-28 w-44 shrink-0 sm:h-44 sm:w-96" />
+          </div>
+          <GoalForm closed={closed} onSent={onSent} />
+        </section>
+
+        <section id="greg" className="mx-auto max-w-6xl scroll-mt-4 px-5 pb-20 sm:px-8">
+          <div className="grid items-center gap-8 rounded-lg border border-gold/50 bg-deep/90 p-5 sm:p-10 lg:grid-cols-2">
+            <div>
+              <h2 className="font-display text-4xl leading-tight sm:text-5xl">
+                {update?.title ?? 'Greg reads them aloud'}
+              </h2>
+              <p className="mt-4 max-w-prose whitespace-pre-wrap text-lg leading-relaxed">
+                {update?.body ??
+                  'When the gate closes, Greg opens the list in Denver, a mile above the sea, and reads every goal with commentary. His video will appear right here.'}
+              </p>
+            </div>
+            {update ? (
+              <GregVideo url={update.video_url} />
+            ) : (
+              <img
+                src="/art/tapestry-gate.webp"
+                alt="A calico cat sits in a round stone gate at night, watching the new dawn on the other side."
+                loading="lazy"
+                className="aspect-video w-full rounded-lg object-cover object-[50%_72%]"
+              />
+            )}
+          </div>
+        </section>
+
+        <section id="lanterns" className="mx-auto max-w-6xl scroll-mt-4 px-5 pb-20 sm:px-8">
+          <div className="shade">
+            <h2 className="font-display text-4xl leading-tight sm:text-6xl">
+              {goals.length === 1
+                ? 'One lantern'
+                : goals.length
+                  ? `${goals.length} lanterns`
+                  : 'The sky is waiting'}
+            </h2>
+            <p className="mt-2 max-w-lg text-lg sm:text-xl">
+              Every lantern floating behind this page is somebody’s goal.
+              {loaded && !goals.length && !closed ? ' There are none yet. Be the first.' : ''}
+            </p>
+          </div>
+          {goalsError ? (
+            <p role="alert" className="mt-4 text-lg text-lantern">
+              The goals could not be loaded. Trying again in a few seconds.
+            </p>
+          ) : null}
+          <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {goals.map((goal) => (
+              <li key={goal.id} className="goal">
+                <CatPortrait
+                  cat={goal.cat}
+                  className="w-16 shrink-0 rounded-full border-2 border-gold"
+                />
+                <div className="min-w-0">
+                  <p className="break-words text-lg font-bold leading-snug">{goal.title}</p>
+                  <p className="break-words text-base text-silk/80">
+                    {goal.display_name}, with {CATS.find((c) => c.id === goal.cat)?.name}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <footer className="bg-deep/90">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-start justify-between gap-x-10 gap-y-4 px-5 py-8 text-base text-silk/85 sm:px-8">
+            <p className="max-w-2xl">
+              This is a family fairy tale. Its beginning comes from the Chinese folk tale of the
+              Great Race, where the cat misses her place in the zodiac. The rest we made up. By the
+              lunar calendar, the Year of the Goat begins on February 6, 2027.
+            </p>
+            <a href="/greg" className="link">
+              Are you Greg?
+            </a>
+          </div>
+        </footer>
+      </main>
+    </>
+  )
+}
