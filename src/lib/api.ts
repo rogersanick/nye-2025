@@ -54,6 +54,22 @@ export const sendUpdate = (
     post(update, { 'x-greg-password': password }),
   ).then((r) => r.update)
 
+/** `?practice` in the address uses a separate stream that is not on the front page. */
+export const PRACTICE = new URLSearchParams(window.location.search).has('practice')
+
+export const getLive = () =>
+  request<{ live: boolean }>(`/api/live${PRACTICE ? '?practice' : ''}`).then((r) => r.live)
+
+/** A pass to watch the stream, or with the password to be the one who streams. */
+export const getLivePass = (password?: string) =>
+  request<{ url: string; token: string }>(
+    '/api/live',
+    post(
+      { practice: PRACTICE },
+      password === undefined ? undefined : { 'x-greg-password': password },
+    ),
+  )
+
 /** Runs `load` now and every `seconds` while the tab is open and visible. */
 export function usePolling(load: () => void, seconds: number) {
   useEffect(() => {

@@ -1,14 +1,26 @@
 import { lazy, Suspense, useCallback, useMemo, useState, type CSSProperties } from 'react'
 import CatPortrait from '../components/CatPortrait'
 import GoalForm from '../components/GoalForm'
+import LiveStage from '../components/LiveStage'
 import GregVideo from '../components/GregVideo'
 import { Tally } from '../components/LookBack'
 import SillyCat from '../components/SillyCat'
 import { BOX, FLOP, POUNCE, TAIL, WASH } from '../lib/antics'
-import { getGoals, getPastGoals, getUpdate, useNow, usePolling, useReducedMotion } from '../lib/api'
+import {
+  getGoals,
+  getLive,
+  getPastGoals,
+  getUpdate,
+  useNow,
+  usePolling,
+  useReducedMotion,
+} from '../lib/api'
 import {
   CATS,
   DEADLINE,
+  SHOW,
+  SHOW_TEXT,
+  timeLeft,
   type CatId,
   type GregUpdate,
   type PastGoal,
@@ -43,11 +55,22 @@ const STORY = [
   },
 ]
 
-function timeLeft(ms: number) {
-  const s = Math.max(0, Math.floor(ms / 1000))
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const days = Math.floor(s / 86400)
-  return `${days ? `${days}d ` : ''}${pad(Math.floor((s % 86400) / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`
+/** When Greg goes live. */
+function ShowTime({ now }: { now: number }) {
+  const left = SHOW.getTime() - now
+  return (
+    <p className="mt-5 text-lg">
+      {left > 0 ? (
+        <>
+          Greg goes live in{' '}
+          <strong className="lining-nums tabular-nums text-gold">{timeLeft(left)}</strong>
+        </>
+      ) : (
+        'Greg starts any minute now. He will appear at the top of this page.'
+      )}
+      <span className="block text-base text-silk/80">{SHOW_TEXT}</span>
+    </p>
+  )
 }
 
 export default function Party() {
@@ -78,7 +101,19 @@ export default function Party() {
   const loadPast = useCallback(() => {
     getPastGoals().then(setPast, () => undefined)
   }, [])
+  /** Stays on when the picture is gone for a moment, until the recording is there. */
+  const [live, setLive] = useState<{ before?: string } | null>(null)
+  const loadLive = useCallback(() => {
+    getLive().then(
+      (on) =>
+        on && setLive((now) => (now && now.before === update?.id ? now : { before: update?.id })),
+      () => undefined,
+    )
+  }, [update])
+  const onGone = useCallback(() => setLive(null), [])
+  const onAir = live !== null && live.before === update?.id
   usePolling(loadGoals, 15)
+  usePolling(loadLive, 10)
   usePolling(loadPast, 45)
   usePolling(loadUpdate, 30)
 
@@ -100,59 +135,67 @@ export default function Party() {
       </div>
 
       <main className="relative overflow-x-clip">
-        <section className="mx-auto grid min-h-svh max-w-6xl content-center items-center gap-4 px-5 py-6 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
-          <div data-slot="gate" className="h-[44svh] w-full lg:order-2 lg:h-[78svh]" />
-          <div className="shade">
-            <h1 className="font-display leading-none">
-              <span className="block text-[2.9rem] sm:text-6xl xl:text-7xl">NYE 2026 Goals</span>
-              <span className="mt-2 block text-2xl text-gold sm:text-3xl">
-                The Year of the Thirteenth Cat
-              </span>
-            </h1>
-            <p className="mt-4 max-w-lg text-lg leading-snug sm:text-xl">
-              Send in your goal for 2027. Tonight, Greg reads every goal aloud on video from Denver,
-              with commentary. Next year, you will be held accountable.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              {update ? (
-                <a href="#greg" className="button button-red">
-                  Watch Greg
-                </a>
-              ) : null}
-              {closed ? null : (
-                <a href="#goal" className={`button ${update ? 'button-plain' : 'button-red'}`}>
-                  Send up a goal
-                </a>
-              )}
-              <a href="#story" className="button button-plain">
-                Hear the story
-              </a>
-            </div>
-            {past.length ? (
-              <p className="mt-5 text-lg">
-                Made a goal last year?{' '}
-                <a href="/last-year" className="link">
-                  Say how it went
-                </a>
+        {onAir ? (
+          <LiveStage onGone={onGone} />
+        ) : (
+          <section className="mx-auto grid min-h-svh max-w-6xl content-center items-center gap-4 px-5 py-6 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
+            <div data-slot="gate" className="h-[44svh] w-full lg:order-2 lg:h-[78svh]" />
+            <div className="shade">
+              <h1 className="font-display leading-none">
+                <span className="block text-[2.9rem] sm:text-6xl xl:text-7xl">NYE 2026 Goals</span>
+                <span className="mt-2 block text-2xl text-gold sm:text-3xl">
+                  The Year of the Thirteenth Cat
+                </span>
+              </h1>
+              <p className="mt-4 max-w-lg text-lg leading-snug sm:text-xl">
+                Send in your goal for 2027. Tonight at 9:30 PM Eastern, Greg reads every goal aloud,
+                live from Denver, with commentary. Next year, you will be held accountable.
               </p>
-            ) : null}
-            <p className="mt-6 text-lg">
-              {closed ? (
-                'The gate is closed. Happy New Year!'
-              ) : (
-                <>
-                  Gate closes in{' '}
-                  <strong className="lining-nums tabular-nums text-gold">
-                    {timeLeft(DEADLINE.getTime() - now)}
-                  </strong>
-                  <span className="block text-base text-silk/80">
-                    9:00 PM Eastern, 7:00 PM in Denver
-                  </span>
-                </>
-              )}
-            </p>
-          </div>
-        </section>
+              <div className="mt-6 flex flex-wrap gap-3">
+                {update ? (
+                  <a href="#greg" className="button button-red">
+                    Watch Greg
+                  </a>
+                ) : null}
+                {closed ? null : (
+                  <a href="#goal" className={`button ${update ? 'button-plain' : 'button-red'}`}>
+                    Send up a goal
+                  </a>
+                )}
+                <a href="#story" className="button button-plain">
+                  Hear the story
+                </a>
+              </div>
+              {past.length ? (
+                <p className="mt-5 text-lg">
+                  Made a goal last year?{' '}
+                  <a href="/last-year" className="link">
+                    Say how it went
+                  </a>
+                </p>
+              ) : null}
+              <div className="mt-6 text-lg">
+                {closed ? (
+                  update ? (
+                    'The gate is closed. Happy New Year!'
+                  ) : (
+                    <ShowTime now={now} />
+                  )
+                ) : (
+                  <>
+                    Gate closes in{' '}
+                    <strong className="lining-nums tabular-nums text-gold">
+                      {timeLeft(DEADLINE.getTime() - now)}
+                    </strong>
+                    <span className="block text-base text-silk/80">
+                      9:00 PM Eastern, 7:00 PM in Denver
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
 
         <section id="story" className="mx-auto max-w-6xl px-5 sm:px-8">
           <h2 className="sr-only">The story of the Great Race</h2>
@@ -223,12 +266,19 @@ export default function Party() {
           <div className="grid items-center gap-8 rounded-lg border border-gold/50 bg-deep/90 p-5 sm:p-10 lg:grid-cols-2">
             <div>
               <h2 className="font-display text-4xl leading-tight sm:text-5xl">
-                {update?.title ?? 'Greg reads them aloud'}
+                {update?.title ?? (onAir ? 'Greg is live' : 'Greg reads them live')}
               </h2>
               <p className="mt-4 max-w-prose whitespace-pre-wrap text-lg leading-relaxed">
                 {update?.body ??
-                  'When the gate closes, Greg opens the list in Denver, a mile above the sea, and reads every goal with commentary. His video will appear right here.'}
+                  'When the gate closes, Greg opens the list in Denver, a mile above the sea, and reads every goal with commentary. If you miss it, the recording will be right here.'}
               </p>
+              {onAir ? (
+                <a href="#live" className="button button-red mt-5">
+                  Watch live
+                </a>
+              ) : update ? null : (
+                <ShowTime now={now} />
+              )}
             </div>
             {update ? (
               <GregVideo url={update.video_url} />
