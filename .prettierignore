@@ -17,3 +17,4 @@ yarn-error.log*
 # Editor folders
 .vscode
 .idea
+src/lib/moves.json

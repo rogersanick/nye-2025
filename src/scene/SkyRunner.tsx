@@ -1,96 +1,130 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { useGLTF, useTexture } from '@react-three/drei'
+import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { MOVES, type Move } from '../lib/moves'
 import { CATS, type CatId } from '../lib/party'
-import { dress } from './cat'
 import Glow from './Glow'
+import Relief from './Relief'
+import { loadSheet, showFrame } from './sprite'
 
 const Z = -11
-const SECONDS = 5.5
-/** How far one stride of the animation carries a cat, in cat pictures. */
-const STRIDE = 1.15
+/** How far one stride carries a cat, in pictures. */
+const STRIDE = 1.5
+/** Pictures a second. A real cat is faster still, but then you would miss it. */
+const SPEED = 3.3
 
 /**
- * Now and then one of the nine cats gallops across the sky with a lantern. When someone sends a
- * goal, the cat they chose runs at once.
+ * Now and then one of the nine cats gallops across the sky with a lantern in its mouth. When
+ * someone sends a goal, the cat they chose runs at once. The nine poses of the stride are painted
+ * over Eadweard Muybridge's photographs of a galloping cat from 1887.
  */
 export default function SkyRunner({ send }: { send: { count: number; cat: CatId } | null }) {
-  const lean = useGLTF('/models/cats/runner.glb')
-  const fluffy = useGLTF('/models/cats/runner-fluffy.glb')
-  const map = useTexture('/art/nine-stand.webp', (t) => {
-    t.colorSpace = THREE.SRGBColorSpace
-    t.flipY = false
-    t.repeat.set(1 / 3, 1 / 3)
-  })
   const { camera, size } = useThree()
   const group = useRef<THREE.Group>(null!)
-  const glow = useRef<THREE.Mesh>(null!)
-  const run = useRef({ start: -100, next: 5, low: 0, high: 0, runner: 0 })
-  const wanted = useRef<number | null>(null)
+  const cat = useRef<THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>>(null!)
+  const lantern = useRef<THREE.Group>(null!)
+  const run = useRef({
+    /** Seconds since the start, or null when no cat is out. */
+    t: null as number | null,
+    wait: 4,
+    back: false,
+    low: 0,
+    high: 0,
+    move: null as Move | null,
+    angle: 0,
+    turning: 0,
+    lift: 0,
+  })
 
-  const runners = useMemo(
-    () =>
-      [lean, fluffy].map(({ scene, animations }) => {
-        const { bones } = dress(scene, map)
-        const mixer = new THREE.AnimationMixer(scene)
-        mixer.clipAction(animations[0]).play()
-        return { scene, bones, mixer, seconds: animations[0].duration }
-      }),
-    [lean, fluffy, map],
-  )
+  const start = useRef((id: CatId, hurry: boolean) => {
+    const name = `run-${id}` as const
+    loadSheet(name).then(
+      (map) => {
+        const r = run.current
+        if (!cat.current || (r.t !== null && !hurry)) return
+        r.t = 0
+        r.move = MOVES[name]
+        r.back = !hurry && Math.random() < 0.4
+        r.low = hurry ? 0.1 : 0.45 + Math.random() * 0.2
+        r.high = r.low + 0.2 + Math.random() * 0.2
+        r.wait = 7 + Math.random() * 8
+        cat.current.material.map = map
+        cat.current.material.needsUpdate = true
+      },
+      () => undefined,
+    )
+  })
 
   useEffect(() => {
-    if (send) wanted.current = CATS.findIndex((c) => c.id === send.cat)
+    if (send) start.current(send.cat, true)
   }, [send])
 
-  useFrame(({ clock }, frame) => {
-    const t = clock.elapsedTime
+  useFrame((_, frame) => {
+    const delta = Math.min(frame, 0.05)
     const r = run.current
-    if (wanted.current !== null || t > r.next) {
-      const cell = wanted.current ?? Math.floor(Math.random() * 9)
-      map.offset.set((cell % 3) / 3, Math.floor(cell / 3) / 3)
-      r.runner = cell === 4 ? 1 : 0
-      runners.forEach((one, i) => (one.scene.visible = i === r.runner))
-      r.low = wanted.current === null ? 0.3 + Math.random() * 0.25 : -0.1
-      r.high = r.low + 0.25 + Math.random() * 0.2
-      r.start = t
-      r.next = t + SECONDS + 8 + Math.random() * 8
-      wanted.current = null
+    group.current.visible = r.t !== null
+    if (r.t === null || !r.move) {
+      r.wait -= delta
+      if (r.wait < 0) {
+        r.wait = 10
+        start.current(CATS[Math.floor(Math.random() * CATS.length)].id, false)
+      }
+      return
     }
-    const k = (t - r.start) / SECONDS
-    group.current.visible = k < 1
-    if (k >= 1) return
+    r.t += delta
 
     const h =
       Math.tan(THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2)) *
       (camera.position.z - Z)
     const w = h * (size.width / size.height)
-    const scale = Math.min(2.7, w * 0.8)
-    group.current.scale.setScalar(scale)
+    const scale = Math.min(3.3, w * 0.95)
+    const far = (2 * (w + scale)) / scale
+    const seconds = Math.max(2, far / SPEED)
+    const k = r.t / seconds
+    if (k >= 1) {
+      r.t = null
+      return
+    }
+    const way = r.back ? -1 : 1
+    group.current.scale.set(way * scale, scale, scale)
     group.current.position.set(
-      THREE.MathUtils.lerp(-w - scale, w + scale, k),
+      way * THREE.MathUtils.lerp(-w - scale, w + scale, k),
       h * THREE.MathUtils.lerp(r.low, r.high, Math.sin((k * Math.PI) / 2)),
       Z,
     )
-    group.current.rotation.z = 0.12 * Math.cos((k * Math.PI) / 2)
+    group.current.rotation.z = way * 0.12 * Math.cos((k * Math.PI) / 2)
 
-    // The legs keep pace with the ground they cover.
-    const { mixer, seconds, bones } = runners[r.runner]
-    const speed = (2 * (w + scale)) / SECONDS / scale
-    mixer.timeScale = THREE.MathUtils.clamp((speed * seconds) / STRIDE, 0.8, 1.25)
-    mixer.update(Math.min(frame, 0.05))
-    bones.glow.updateWorldMatrix(true, false)
-    group.current.worldToLocal(bones.glow.localToWorld(glow.current.position.set(0, 0.1, 0)))
-    glow.current.position.z = -0.02
+    const { move } = r
+    const at = ((k * far) / STRIDE) * move.frames
+    const f = Math.floor(at) % move.frames
+    showFrame(cat.current.material.map!, move, f)
+    const tall = move.height / move.width
+    cat.current.scale.set(1, tall, 1)
+
+    // The lantern hangs from the mouth. The wind pulls it back and every bound shakes it.
+    const next = (f + 1) % move.frames
+    const part = at % 1
+    const mouth = (axis: number) =>
+      THREE.MathUtils.lerp(move.mouths![f][axis], move.mouths![next][axis], part)
+    const y = (0.5 - mouth(1)) * tall
+    const fall = (y - r.lift) / delta
+    r.lift = y
+    r.turning += ((-0.55 - r.angle) * 90 - r.turning * 7 + fall * 14) * delta
+    r.angle += r.turning * delta
+    lantern.current.position.set(mouth(0) - 0.5 - 0.012, y, 0.01)
+    lantern.current.rotation.z = r.angle
   })
 
   return (
     <group ref={group} visible={false}>
-      <Glow ref={glow} scale={0.34} />
-      {runners.map((r, i) => (
-        <primitive key={i} object={r.scene} />
-      ))}
+      <mesh ref={cat}>
+        <planeGeometry />
+        <meshBasicMaterial transparent toneMapped={false} side={THREE.DoubleSide} />
+      </mesh>
+      <group ref={lantern}>
+        <Glow position={[0, -0.17, -0.02]} scale={0.3} />
+        <Relief name="lantern" scale={0.27} />
+      </group>
     </group>
   )
 }

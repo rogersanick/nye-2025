@@ -1,11 +1,8 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { sendOutcome } from '../lib/api'
-import { LIMITS, OUTCOMES, YEAR, type OutcomeId, type PastGoal } from '../lib/party'
+import { LIMITS, OUTCOMES, type OutcomeId, type PastGoal } from '../lib/party'
 import CatPortrait from './CatPortrait'
 import OutcomeLantern from './OutcomeLantern'
-
-/** How many people to list before "Show everyone". */
-const FEW = 6
 
 /** Last year's goals. Find your name, open your goal, say how it went. */
 export default function LookBack({
@@ -16,67 +13,36 @@ export default function LookBack({
   onTold: (goal: PastGoal) => void
 }) {
   const [search, setSearch] = useState('')
-  const [all, setAll] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
 
   const words = search.trim().toLowerCase()
-  const matches = useMemo(
+  const shown = useMemo(
     () =>
       words
         ? goals.filter((g) => `${g.display_name} ${g.title}`.toLowerCase().includes(words))
         : goals,
     [goals, words],
   )
-  const shown = all || words ? matches : matches.slice(0, FEW)
-  const told = goals.filter((g) => g.outcome).length
 
   return (
-    <section id="last-year" className="mx-auto max-w-6xl scroll-mt-4 px-5 pb-20 sm:px-8">
-      <div className="shade">
-        <h2 className="font-display text-4xl leading-tight sm:text-6xl">How did last year go?</h2>
-        <p className="mt-2 max-w-lg text-lg sm:text-xl">
-          These are the goals people made for {YEAR - 1}. Find yours and say how it went.
-        </p>
-      </div>
-
-      <div className="mt-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-        {goals.length > FEW ? (
-          <label className="block w-full max-w-sm">
-            <span className="sr-only">Find your name</span>
-            <input
-              className="field mt-0 border-silk/60 bg-deep/90"
-              type="search"
-              placeholder="Find your name"
-              autoComplete="off"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </label>
-        ) : null}
-        <ul className="flex flex-wrap gap-x-6 gap-y-2 text-lg" aria-label="Answers so far">
-          {OUTCOMES.map((o) => (
-            <li key={o.id} className="flex items-center gap-2">
-              <OutcomeLantern outcome={o.id} className="h-7 text-gold" />
-              <span>
-                <strong className="lining-nums tabular-nums">
-                  {goals.filter((g) => g.outcome === o.id).length}
-                </strong>{' '}
-                {o.label.toLowerCase()}
-              </span>
-            </li>
-          ))}
-          <li className="flex items-center gap-2">
-            <OutcomeLantern outcome={null} className="h-7 text-gold" />
-            <span>
-              <strong className="lining-nums tabular-nums">{goals.length - told}</strong> to hear
-              from
-            </span>
-          </li>
-        </ul>
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 rounded-lg border border-gold/50 bg-deep/90 p-4 sm:p-5">
+        <label className="block w-full max-w-sm">
+          <span className="sr-only">Find your name</span>
+          <input
+            className="field mt-0 border-silk/60 bg-deep"
+            type="search"
+            placeholder="Find your name"
+            autoComplete="off"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+        <Tally goals={goals} />
       </div>
 
       {shown.length ? (
-        <ul className="mt-6 grid items-start gap-3 lg:grid-cols-2">
+        <ul className="mt-3 grid items-start gap-3 lg:grid-cols-2">
           {shown.map((goal) => (
             <Past
               key={goal.id}
@@ -90,12 +56,26 @@ export default function LookBack({
       ) : (
         <p className="mt-6 text-lg">Nobody by that name. Try your first name only.</p>
       )}
-      {shown.length < matches.length ? (
-        <button type="button" className="button button-plain mt-5" onClick={() => setAll(true)}>
-          Show all {matches.length}
-        </button>
-      ) : null}
-    </section>
+    </>
+  )
+}
+
+/** How many people did it, and how many have not said yet. */
+export function Tally({ goals }: { goals: PastGoal[] }) {
+  return (
+    <ul className="flex flex-wrap gap-x-6 gap-y-2 text-lg" aria-label="Answers so far">
+      {[...OUTCOMES, { id: null, label: 'to hear from' }].map((o) => (
+        <li key={o.id} className="flex items-center gap-2">
+          <OutcomeLantern outcome={o.id} className="h-7 text-gold" />
+          <span>
+            <strong className="lining-nums tabular-nums">
+              {goals.filter((g) => g.outcome === o.id).length}
+            </strong>{' '}
+            {o.label.toLowerCase()}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 

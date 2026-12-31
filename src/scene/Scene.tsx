@@ -168,11 +168,14 @@ export default function Scene({
   goalIds,
   sent,
   still,
+  sky = false,
 }: {
   goalIds: string[]
   /** The goal just sent from this page, if any. */
   sent: { count: number; cat: CatId } | null
   still: boolean
+  /** Only the sky with its lanterns, for pages without the story. */
+  sky?: boolean
 }) {
   // Slower phones get a softer picture instead of a stuttering one.
   const [sharpness, setSharpness] = useState(1.75)
@@ -205,6 +208,15 @@ export default function Scene({
         {still ? null : <SkyRunner send={sent} />}
       </Suspense>
       {still ? null : <Fireworks celebrate={sent?.count ?? 0} />}
+      {sky ? null : <Story still={still} />}
+    </Canvas>
+  )
+}
+
+/** The gate, the tapestries and all cats that live on them. */
+function Story({ still }: { still: boolean }) {
+  return (
+    <>
       <Suspense fallback={null}>
         <MoonGate still={still} />
         <PushingCat still={still} />
@@ -222,6 +234,6 @@ export default function Scene({
         ))}
         <Preload all />
       </Suspense>
-    </Canvas>
+    </>
   )
 }

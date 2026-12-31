@@ -2,6 +2,8 @@ import { useMemo, useRef, type RefObject } from 'react'
 import { useTexture } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { HANG } from '../lib/antics'
+import DrawnCat from './DrawnCat'
 import PaintedCat from './PaintedCat'
 import { useSlot } from './slots'
 
@@ -248,7 +250,18 @@ export default function Tapestry({
       ))}
       <group ref={friends}>
         {cat === 'climbs' ? <Chase still={still} /> : null}
-        {cat === 'rat' ? <Rat still={still} /> : null}
+        {cat === 'rat' ? (
+          <>
+            <Rat still={still} />
+            <DrawnCat
+              name="silly-hang"
+              {...HANG}
+              still={still}
+              position={[0.52, 0.06, 0.09]}
+              scale={1.3}
+            />
+          </>
+        ) : null}
         {cat === 'peeks' ? <PeekingCat still={still} /> : null}
         {cat === 'lounges' ? (
           <PaintedCat

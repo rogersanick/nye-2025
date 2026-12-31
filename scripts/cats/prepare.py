@@ -109,7 +109,7 @@ def build(name, cfg):
         d = dijkstra(graph, directed=False, indices=seeds, min_only=True)
         dist.append(np.where(np.isfinite(d), d, 1e5) / b.get('reach', 1))
     dist = np.array(dist).T
-    w = 1 / (dist + .012 * max(W, H)) ** cfg.get('stiff', 4)
+    w = 1 / (dist + .012 * max(W, H)) ** cfg.get('stiff', 7)
     if w.shape[1] > 4:   # glTF allows four bones per point
         w[w < np.sort(w, 1)[:, [-4]]] = 0
     w /= w.sum(1, keepdims=True)
@@ -119,7 +119,7 @@ def build(name, cfg):
     near.data[:] = 1
     count = np.asarray(near.sum(1)).ravel()
     near = diags(1 / np.maximum(count, 1)) @ near + diags((count == 0).astype(float))
-    for _ in range(cfg.get('soften', 10)):
+    for _ in range(cfg.get('soften', 3)):
         w = .4 * w + .6 * (near @ w)
     if w.shape[1] > 4:
         w[w < np.sort(w, 1)[:, [-4]]] = 0

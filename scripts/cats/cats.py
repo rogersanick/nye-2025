@@ -25,26 +25,9 @@ def ears(left, right):
     return [bone('ear_l', *left, 'head', reach=.6), bone('ear_r', *right, 'head', reach=.6)]
 
 
-def runner():
-    """The skeleton that all nine lantern cats share when they gallop. n is near, f is far."""
-    return dict(
-        origin=[.5, .6], grid=130, depth=.55, soften=6, picture=False,
-        # The lantern hangs close to the chest, but neither may pull on the other.
-        cuts=[[[.818, .78], [.818, .46]], [[.818, .46], [.862, .42]], [[.862, .42], [.88, .36]]],
-        bones=[
-            bone('body', [.47, .50], [.55, .50]), bone('chest', [.55, .50], [.70, .50], 'body'),
-            bone('rump', [.42, .50], [.28, .52], 'body'), bone('head', [.71, .42], [.87, .29], 'chest'),
-            bone('cord', [.892, .35], [.89, .46], 'head', reach=.5), bone('glow', [.89, .47], [.89, .67], 'cord', reach=.6),
-            *chain('tail', [[.28, .44], [.21, .38], [.15, .31], [.09, .24]], 'rump'),
-            *chain('nh', [[.30, .58], [.25, .72], [.22, .86], [.28, .93]], 'rump'),
-            *chain('fh', [[.38, .60], [.385, .73], [.40, .86], [.47, .93]], 'rump'),
-            *chain('nf', [[.665, .58], [.655, .73], [.635, .87], [.68, .93]], 'chest'),
-            *chain('ff', [[.735, .58], [.755, .73], [.785, .87], [.84, .93]], 'chest')])
-
-
 CATS = {
     'calico-bat': dict(
-        origin=[.46, .915], grid=170, soften=24,
+        origin=[.46, .915], grid=170, stiff=4, soften=24,
         bones=[
             bone('hips', [.40, .87], [.40, .62]), bone('chest', [.42, .60], [.50, .40], 'hips'),
             bone('head', [.50, .35], [.47, .10], 'chest'),
@@ -90,7 +73,7 @@ CATS = {
         lids=[dict(centre=[.4625, .285], radius=[.066, .0285], tilt=-32, fur=[.470, .222]),
               dict(centre=[.683, .341], radius=[.042, .0275], tilt=14, fur=[.665, .285])]),
     'grey-push': dict(
-        origin=[.5, .762], grid=180,
+        origin=[.5, .762], grid=180, stiff=4, soften=10,
         bones=[
             bone('hips', [.30, .64], [.38, .42]), bone('chest', [.45, .40], [.62, .47], 'hips'),
             bone('hind', [.35, .745], [.25, .70], reach=.8), bone('hind_b', [.43, .74], [.40, .69], reach=.8),
@@ -109,8 +92,6 @@ CATS = {
             bone('paw_l', [.355, .82], [.355, .76]), bone('paw_r', [.65, .82], [.65, .76])],
         lids=[dict(centre=[.408, .497], radius=[.031, .019], tilt=-34, fur=[.40, .44]),
               dict(centre=[.596, .497], radius=[.031, .019], tilt=34, fur=[.60, .44])]),
-    'runner': runner(),
-    'runner-fluffy': runner(),
     # Things that do not move.
     'gate': dict(origin=[.493, .865], grid=150, depth=.32, texture=1254, bones=[bone('root', [.5, .9], [.5, .2])]),
     'lantern': dict(origin=[.5, .105], grid=60, depth=1.1, texture=640, bones=[bone('root', [.5, .1], [.5, .9])]),
