@@ -18,6 +18,8 @@
     "@react-three/drei": "^10.7.6",
     "@react-three/fiber": "^9.4.0",
     "@vercel/blob": "^3.0.1",
+    "livekit-client": "^2.26.3",
+    "livekit-server-sdk": "^2.21.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "three": "^0.180.0"

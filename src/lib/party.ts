@@ -5,6 +5,10 @@ export const YEAR = 2027
 /** Goals lock at 9:00 PM Eastern on December 31, 2026 (7:00 PM in Denver). */
 export const DEADLINE = new Date('2027-01-01T02:00:00Z')
 
+/** When Greg goes live: half an hour after the gate closes. */
+export const SHOW = new Date(DEADLINE.getTime() + 30 * 60_000)
+export const SHOW_TEXT = '9:30 PM Eastern, 7:30 PM in Denver'
+
 export const LIMITS = { name: 60, title: 90, text: 3000, note: 600 }
 
 export type CatId =
@@ -61,4 +65,12 @@ export type GregUpdate = {
   body: string
   video_url: string
   created_at: string
+}
+
+/** "3:04:09", or with days in front. */
+export function timeLeft(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const days = Math.floor(s / 86400)
+  return `${days ? `${days}d ` : ''}${pad(Math.floor((s % 86400) / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`
 }

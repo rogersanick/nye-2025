@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { upload } from '@vercel/blob/client'
+import { useCallback, useRef, useState, type FormEvent } from 'react'
 import CatPortrait from '../components/CatPortrait'
+import GoLive from '../components/GoLive'
 import HowItWent from '../components/HowItWent'
 import { getFullGoals, sendUpdate, usePolling } from '../lib/api'
 import { CATS, YEAR, type FullGoal, type FullPastGoal } from '../lib/party'
+import { useBusy } from '../lib/useBusy'
+import { uploadVideo } from '../lib/video'
 
 const PASSWORD_KEY = 'greg-password'
 const READ_KEY = `greg-read-${YEAR}`
-/** The free storage holds 1 GB and stops working when it is full. */
-const BIGGEST = 900_000_000
 
 function readStore(store: () => Storage, key: string) {
   try {
@@ -83,14 +83,13 @@ export default function Greg() {
       </div>
 
       {open ? (
-        <a href="#post" className="button button-plain mt-6 lg:hidden">
-          Post your video
-        </a>
-      ) : null}
-      {open ? (
-        <div className="mt-8 grid items-start gap-8 lg:grid-cols-[1.5fr_1fr]">
+        <div className="mt-8 grid items-start gap-8 lg:grid-cols-[1.5fr_1fr] lg:grid-rows-[auto_1fr] lg:gap-y-6">
           <Refresh load={load} />
-          <section ref={top} className="scroll-mt-4">
+          <GoLive
+            password={password}
+            onLive={() => top.current?.scrollIntoView({ block: 'start' })}
+          />
+          <section ref={top} className="scroll-mt-4 lg:col-start-1 lg:row-span-2 lg:row-start-1">
             {past.length ? (
               <div className="mb-6 flex gap-2" role="group" aria-label="What to read">
                 {(['past', 'new'] as const).map((which, i) => (
@@ -230,17 +229,7 @@ function PostVideo({ password }: { password: string }) {
   const sent = useRef<{ file: File; url: string } | null>(null)
   const busy = progress !== null
 
-  // Closing the page or a sleeping phone would stop the upload.
-  useEffect(() => {
-    if (!busy) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    const awake = navigator.wakeLock?.request('screen').catch(() => null)
-    return () => {
-      window.removeEventListener('beforeunload', warn)
-      void awake?.then((lock) => lock?.release())
-    }
-  }, [busy])
+  useBusy(busy)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -250,27 +239,13 @@ function PostVideo({ password }: { password: string }) {
       setError('Please choose a video, or paste a link to one.')
       return
     }
-    if (file && file.size > BIGGEST) {
-      setError(
-        `This video is ${(file.size / 1e9).toFixed(1)} GB, and only 0.9 GB fits here. Put it on YouTube as “unlisted” and paste the link.`,
-      )
-      return
-    }
     setProgress(0)
     try {
       let videoUrl = link.trim()
       if (file && sent.current?.file === file) videoUrl = sent.current.url
       else if (file) {
-        const blob = await upload(`greg-${YEAR}/${file.name.replace(/[^\w.-]+/g, '-')}`, file, {
-          access: 'public',
-          handleUploadUrl: '/api/upload',
-          clientPayload: password,
-          contentType: file.type || 'video/mp4',
-          multipart: file.size > 20_000_000,
-          onUploadProgress: (p) => setProgress(p.percentage),
-        })
-        videoUrl = blob.url
-        sent.current = { file, url: blob.url }
+        videoUrl = await uploadVideo(password, file, file.name, setProgress)
+        sent.current = { file, url: videoUrl }
       }
       await sendUpdate(password, { title, body, videoUrl })
       setPosted(true)
@@ -289,9 +264,9 @@ function PostVideo({ password }: { password: string }) {
     <form
       id="post"
       onSubmit={submit}
-      className="scroll-mt-4 space-y-5 rounded-lg border border-gold/50 bg-night p-5 sm:p-6 lg:sticky lg:top-6"
+      className="scroll-mt-4 space-y-5 rounded-lg border border-gold/50 bg-night p-5 sm:p-6 lg:col-start-2"
     >
-      <h2 className="font-display text-3xl text-gold">Post your video</h2>
+      <h2 className="font-display text-3xl text-gold">Or post a video</h2>
       <label className="block">
         <span className="field-label">Title</span>
         <input
