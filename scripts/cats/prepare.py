@@ -4,19 +4,18 @@
 """Step 1 of 2: turns each painted cut-out in art/ into a rounded 3D shell with bone weights.
 
 Run through scripts/cats/build.sh. Writes public/art/cats/<name>.webp and art/build/<name>.npz,
-which rig.py opens in Blender. Positions in rigs.json are fractions of the painting's width and
-height, from the top left.
+which rig.py opens in Blender. The bones are in cats.py.
 """
-import json, sys
+import sys
 import numpy as np
 from pathlib import Path
 from PIL import Image
 from scipy import ndimage as nd
-from scipy.sparse import coo_matrix
+from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import dijkstra
+from cats import CATS
 
 ROOT = Path(__file__).resolve().parents[2]
-RIGS = json.loads((ROOT / 'scripts/cats/rigs.json').read_text())
 
 
 def cut_out(path):
@@ -58,16 +57,21 @@ def inflate(mask, step):
     return np.sqrt(h) * step
 
 
+def save(rgb, a, path, size):
+    tex = Image.fromarray((np.dstack([rgb, a]) * 255).astype(np.uint8), 'RGBA')
+    tex.thumbnail((size, size), Image.LANCZOS)
+    tex.save(path, quality=88, method=6, exact=True)
+
+
 def build(name, cfg):
     rgb, a = cut_out(ROOT / f'art/{name}.png')
     H, W = a.shape
     out = ROOT / 'public/art/cats'
     out.mkdir(parents=True, exist_ok=True)
-    tex = Image.fromarray((np.dstack([rgb, a]) * 255).astype(np.uint8), 'RGBA')
-    tex.thumbnail((cfg.get('texture', 1024),) * 2, Image.LANCZOS)
-    tex.save(out / f'{name}.webp', quality=88, method=6, exact=True)
+    if cfg.get('picture', True):
+        save(rgb, a, out / f'{name}.webp', cfg.get('texture', 1024))
 
-    step = max(4, round(max(W, H) / cfg.get('grid', 150)))
+    step = max(4, round(max(W, H) / cfg['grid']))
     height = inflate(nd.binary_erosion(a > .5, iterations=3), 4)
     height = nd.zoom(height, (H / height.shape[0], W / height.shape[1]), order=1)[:H, :W]
     height = nd.gaussian_filter(height, step * .8) * cfg.get('depth', .8)
@@ -87,6 +91,12 @@ def build(name, cfg):
     # does not pull on it.
     joints = {b['name']: np.array([b['from'], b['to']]) * [W, H] for b in cfg['bones']}
     edges = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    for (ax, ay), (bx, by) in cfg.get('cuts', []):
+        side = lambda x0, y0, x1, y1, x, y: (x1 - x0) * (y - y0) - (y1 - y0) * (x - x0)
+        x0, y0, x1, y1 = px[edges[:, 0]] / W, py[edges[:, 0]] / H, px[edges[:, 1]] / W, py[edges[:, 1]] / H
+        crossed = ((side(ax, ay, bx, by, x0, y0) * side(ax, ay, bx, by, x1, y1) <= 0)
+                   & (side(x0, y0, x1, y1, ax, ay) * side(x0, y0, x1, y1, bx, by) <= 0))
+        edges = edges[~crossed]
     solid = a[py.astype(int), px.astype(int)]
     length = np.hypot(px[edges[:, 0]] - px[edges[:, 1]], py[edges[:, 0]] - py[edges[:, 1]])
     length *= 1 + 5 * (np.minimum(solid[edges[:, 0]], solid[edges[:, 1]]) < .4)   # see-through costs more
@@ -103,11 +113,22 @@ def build(name, cfg):
     if w.shape[1] > 4:   # glTF allows four bones per point
         w[w < np.sort(w, 1)[:, [-4]]] = 0
     w /= w.sum(1, keepdims=True)
+    # Smooth the weights over the skin, so joints bend like flesh and not like a hinge.
+    both = np.concatenate([edges, edges[:, ::-1]])
+    near = coo_matrix((np.ones(len(both)), (both[:, 0], both[:, 1])), (len(px), len(px))).tocsr()
+    near.data[:] = 1
+    count = np.asarray(near.sum(1)).ravel()
+    near = diags(1 / np.maximum(count, 1)) @ near + diags((count == 0).astype(float))
+    for _ in range(cfg.get('soften', 10)):
+        w = .4 * w + .6 * (near @ w)
+    if w.shape[1] > 4:
+        w[w < np.sort(w, 1)[:, [-4]]] = 0
+    w /= w.sum(1, keepdims=True)
 
     z = height[py.astype(int), px.astype(int)]
     np.savez(ROOT / f'art/build/{name}.npz', px=px, py=py, z=z, faces=faces, weights=w, W=W, H=H)
     print(name, f'{W}x{H}', len(px), 'points', len(faces), 'faces')
 
 
-for name in sys.argv[1:] or RIGS:
-    build(name, RIGS[name])
+for name in sys.argv[1:] or CATS:
+    build(name, CATS[name])

@@ -23,4 +23,5 @@ npm run dev                # site and /api together
 - **Server:** functions in `/api`. Goals and updates are in Neon Postgres (`db/schema.sql`), videos in Vercel Blob.
 - **Greg:** `/greg`, with the password in `VITE_GREG_PAGE_PASSWORD`. He sees the full goals, ticks them off as he reads, and posts his video or a YouTube link.
 - **Dates:** the year and the closing time are in `src/lib/party.ts`. Goals are stored by year, so older ones stay.
-- **The cats:** each is a painting in `art/` that gets volume, a skeleton, eyelids and animations in Blender. `scripts/cats/build.sh` rebuilds them (needs Blender and `uv`), and `scripts/cats/rigs.json` holds the bones and movements.
+- **The cats:** each is a painting in `art/` that gets volume, a skeleton, eyelids and animations in Blender. `scripts/cats/build.sh` rebuilds them (needs Blender and `uv`). Bones are in `scripts/cats/cats.py` and movements in `scripts/cats/motion.py`.
+- **The story:** the Chinese folk tale of the Great Race. The words are in `Party.tsx`, the tapestry for each part in `Scene.tsx`.

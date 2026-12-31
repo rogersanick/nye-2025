@@ -1,19 +1,33 @@
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Environment, Lightformer, PerformanceMonitor, useTexture } from '@react-three/drei'
+import {
+  Environment,
+  Lightformer,
+  PerformanceMonitor,
+  Preload,
+  useTexture,
+} from '@react-three/drei'
 import * as THREE from 'three'
 import type { CatId } from '../lib/party'
 import Lanterns from './Lanterns'
 import MoonGate from './MoonGate'
 import PaintedCat from './PaintedCat'
 import Relief from './Relief'
-import { ShaderFireworks, type ShaderFireworksRef } from './ShaderFireworks'
+import ShaderFireworks, { type FireworksHandle } from './ShaderFireworks'
 import SkyRunner from './SkyRunner'
 import { useSlot } from './slots'
-import Tapestry from './Tapestry'
+import Tapestry, { type TapestryCat } from './Tapestry'
 
 const CAMERA_Z = 12
 const BACKDROP_Z = -22
+
+/** One for each part of the story in Party.tsx. */
+const TAPESTRIES: { art: string; cat: TapestryCat }[] = [
+  { art: 'story-promise', cat: 'peeks' },
+  { art: 'story-race', cat: 'lounges' },
+  { art: 'story-thirteenth', cat: 'climbs' },
+  { art: 'story-nine', cat: 'rat' },
+]
 
 /** The painted mountains. They fill any screen and drift slowly as the page scrolls. */
 function Backdrop({ still }: { still: boolean }) {
@@ -49,50 +63,54 @@ function Backdrop({ still }: { still: boolean }) {
   )
 }
 
-/** On top of the form, the grey cat pats a lantern until it falls off, then finds another. */
+/** On top of the form, the grey cat pushes a lantern until it falls off, then finds another. */
 function PushingCat({ still }: { still: boolean }) {
   const find = useSlot('form-cat')
   const group = useRef<THREE.Group>(null!)
   const lantern = useRef<THREE.Group>(null!)
-  const fall = useRef({ pushed: Infinity, now: 0 })
+  const thing = useRef({ x: SHELF.start, speed: 0, falling: 0, back: 0 })
+  const paw = useMemo(() => new THREE.Vector3(), [])
 
-  useFrame(({ clock }) => {
+  useFrame((_, frame) => {
     const at = find()
     group.current.visible = Boolean(at?.visible)
-    const f = fall.current
-    f.now = clock.elapsedTime
     if (!at?.visible) return
+    const delta = Math.min(frame, 0.05)
     const scale = Math.min(at.width / 1.62, at.height / 0.68)
     group.current.scale.setScalar(scale)
-    group.current.position.set(at.x + at.width / 2 - 0.86 * scale, at.bottom, 0)
+    group.current.position.set(at.x + at.width / 2 - SHELF.edge * scale, at.bottom, 0)
 
-    // Two pats slide it to the edge, then it tips over.
-    const t = Math.max(0, f.now - f.pushed)
-    const slide =
-      Math.min(1, Math.max(0, (t - 0.42) / 0.12)) * 0.035 +
-      Math.min(1, Math.max(0, (t - 0.98) / 0.16)) * 0.07
-    const drop = Math.max(0, t - 1.16)
-    lantern.current.position.set(0.76 + slide + drop * 0.22, 0.225 - 1.9 * drop * drop, 0.02)
-    lantern.current.rotation.z = -drop * 4
-    const back = THREE.MathUtils.clamp((t - 3.4) / 0.5, 0, 1)
-    if (back > 0) {
-      lantern.current.position.set(0.76, 0.225 + (1 - back) ** 2 * 0.5, 0.02)
-      lantern.current.rotation.z = 0
-      if (back === 1) f.pushed = Infinity
+    const l = thing.current
+    if (l.falling) {
+      // Over the edge. After a while another one lands in its place.
+      l.falling += delta
+      const t = l.falling
+      lantern.current.position.set(l.x + t * 0.3, 0.225 - 1.9 * t * t, 0.02)
+      lantern.current.rotation.z = -t * 3.6
+      if (t > 3.2) {
+        l.falling = 0
+        l.x = SHELF.start
+        l.back = 1
+      }
+    } else {
+      if (l.back) l.back = Math.max(0, l.back - delta / 0.55)
+      if (l.x > SHELF.edge - 0.03) l.falling = 0.001
+      lantern.current.position.set(l.x, 0.225 + l.back ** 2 * 0.6, 0.02)
+      lantern.current.rotation.z = Math.sin(l.back * 9) * 0.12 * l.back
     }
   })
 
+  /** Her paw moves the lantern only by touching it. */
+  const onPaw = (tip: THREE.Vector3) => {
+    const l = thing.current
+    if (l.falling || l.back) return
+    group.current.worldToLocal(paw.copy(tip))
+    l.x = Math.max(l.x, paw.x + SHELF.radius)
+  }
+
   return (
     <group ref={group} visible={false}>
-      <PaintedCat
-        name="grey-push"
-        still={still}
-        playEvery={6}
-        scale={1}
-        onPlay={() => {
-          fall.current.pushed = fall.current.now
-        }}
-      />
+      <PaintedCat name="grey-push" still={still} playEvery={5} onPaw={onPaw} />
       <group ref={lantern}>
         <Relief name="lantern" scale={0.27} />
       </group>
@@ -100,13 +118,17 @@ function PushingCat({ still }: { still: boolean }) {
   )
 }
 
+/** The end of the form, where the lantern stands on it, and how wide the lantern is. */
+const SHELF = { edge: 0.86, start: 0.77, radius: 0.062 }
+
 const FIRE = ['#ffcf6b', '#ff8a4c', '#e8503a', '#5fd3a8', '#6fa8ff', '#fff0cf']
 
 /** A quiet show in the sky, and a loud one when `celebrate` changes. */
 function Fireworks({ celebrate }: { celebrate: number }) {
-  const ref = useRef<ShaderFireworksRef>(null)
+  const ref = useRef<FireworksHandle>(null)
   const wait = useRef(1.5)
   const queue = useRef(0)
+  const at = useMemo(() => new THREE.Vector3(), [])
   const { camera, size } = useThree()
 
   useEffect(() => {
@@ -124,18 +146,18 @@ function Fireworks({ celebrate }: { celebrate: number }) {
     const h =
       Math.tan(THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2)) *
       (CAMERA_Z - z)
-    const at = new THREE.Vector3(
-      (Math.random() * 2 - 1) * h * (size.width / size.height),
-      h * (0.15 + Math.random() * 0.75),
-      z,
-    )
-    ref.current.spawn(at, {
+    ref.current.spawn({
+      at: at.set(
+        (Math.random() * 2 - 1) * h * (size.width / size.height),
+        h * (0.15 + Math.random() * 0.75),
+        z,
+      ),
       count: Math.round(260 + Math.random() * 320),
       radius: 1.3 + Math.random() * 1.7,
       size: 0.15 + Math.random() * 0.09,
-      duration: 3.4 + Math.random() * 2,
-      color: new THREE.Color(FIRE[Math.floor(Math.random() * FIRE.length)]),
-      texture: Math.random() < 0.5 ? 'soft' : 'spark',
+      seconds: 3.4 + Math.random() * 2,
+      color: FIRE[Math.floor(Math.random() * FIRE.length)],
+      star: Math.random() < 0.5,
     })
   })
 
@@ -188,27 +210,17 @@ export default function Scene({
         <PushingCat still={still} />
       </Suspense>
       <Suspense fallback={null}>
-        <Tapestry
-          slot="tapestry-0"
-          image="/art/tapestry-race.webp"
-          tilt={0.16}
-          cat="climbs"
-          still={still}
-        />
-        <Tapestry
-          slot="tapestry-1"
-          image="/art/tapestry-gate.webp"
-          tilt={-0.16}
-          cat="lounges"
-          still={still}
-        />
-        <Tapestry
-          slot="tapestry-2"
-          image="/art/tapestry-nine.webp"
-          tilt={0.16}
-          cat="peeks"
-          still={still}
-        />
+        {TAPESTRIES.map((t, i) => (
+          <Tapestry
+            key={t.art}
+            slot={`tapestry-${i}`}
+            image={`/art/${t.art}.webp`}
+            tilt={i % 2 ? -0.16 : 0.16}
+            cat={t.cat}
+            still={still}
+          />
+        ))}
+        <Preload all />
       </Suspense>
     </Canvas>
   )

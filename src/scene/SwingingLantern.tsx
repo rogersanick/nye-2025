@@ -1,9 +1,14 @@
 import { useImperativeHandle, useRef, type Ref } from 'react'
 import { useFrame, type ThreeElements } from '@react-three/fiber'
 import * as THREE from 'three'
+import Glow from './Glow'
 import Relief from './Relief'
 
-export type LanternHandle = { hit: (force: number) => void }
+export type LanternHandle = {
+  hit: (force: number) => void
+  /** How far it hangs to the right, in radians. */
+  angle: () => number
+}
 
 /** A paper lantern on a red cord. It swings like a pendulum when a cat hits it. */
 export default function SwingingLantern({
@@ -17,7 +22,14 @@ export default function SwingingLantern({
 >) {
   const pivot = useRef<THREE.Group>(null!)
   const motion = useRef({ angle: 0.05, speed: 0 })
-  useImperativeHandle(handle, () => ({ hit: (force) => void (motion.current.speed += force) }), [])
+  useImperativeHandle(
+    handle,
+    () => ({
+      hit: (force) => void (motion.current.speed += force),
+      angle: () => motion.current.angle,
+    }),
+    [],
+  )
 
   useFrame((_, delta) => {
     if (still) return
@@ -36,16 +48,7 @@ export default function SwingingLantern({
           <cylinderGeometry args={[0.009, 0.009, cord, 6]} />
           <meshBasicMaterial color="#8f2418" />
         </mesh>
-        <mesh position={[0, -cord - 0.33, -0.05]}>
-          <planeGeometry args={[2.2, 2.2]} />
-          <shaderMaterial
-            transparent
-            depthWrite={false}
-            blending={THREE.AdditiveBlending}
-            vertexShader="varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }"
-            fragmentShader="varying vec2 vUv; void main() { float d = max(0.0, 1.0 - length(vUv - 0.5) * 2.0); gl_FragColor = vec4(vec3(1.0, 0.45, 0.12) * d * d * d * 0.55, 1.0); }"
-          />
-        </mesh>
+        <Glow position={[0, -cord - 0.33, -0.05]} />
         <Relief name="lantern" position={[0, -cord, 0]} />
       </group>
     </group>
