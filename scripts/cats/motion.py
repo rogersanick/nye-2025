@@ -5,8 +5,10 @@ What makes it read as a cat:
   - feet that touch something stay where they are; the body moves over them
   - the head turns in quick steps and then holds, it does not sway
   - a strike is slow to load, very fast to land and slow to settle
-  - the tail is a wave that runs from the root to the tip, with a tip that flicks by itself
-  - loose parts (ears, head, paws) follow on springs, so nothing stops dead
+  - bones are stiff and bend only at the joints
+  - most of the time most of the cat is perfectly still, tail too; only the tip flicks
+Timings were read off films of real cats: a head turn takes a quarter of a second and then holds
+for seconds, a swat lands within a tenth of a second.
 
 Positions are in painting heights: x to the right, y down. Turns are in degrees, anticlockwise.
 """
@@ -68,7 +70,7 @@ class Clip:
              + s * s * (3 - 2 * s) * y[i + 1] - s * s * (1 - s) * h[i] * m[i + 1])
         return blur(v, smooth, self.loop) if smooth else v
 
-    def holds(self, keys, move=.22, hz=3.6, damping=.62):
+    def holds(self, keys, move=.2, hz=5, damping=.85):
         """Hold still, then turn quickly to the next value at each [time, value, move?]."""
         v = np.full_like(self.t, keys[-1][1] if self.loop else keys[0][1])
         for i, (at, to, *own) in enumerate(keys):
@@ -83,7 +85,7 @@ class Clip:
         v = self.zero()
         for k, a in ((slowest, 1), (slowest * 2 + 1, .5), (slowest * 3 + 2, .3)):
             v += a * np.sin(2 * math.pi * (k * self.t / self.T + r.random()))
-        return size * v / 1.5
+        return size * v / 4
 
     def twitch(self, times, size, length=.13):
         """Ear and paw flicks: out at once, back a little slower."""
@@ -100,18 +102,22 @@ class Clip:
             into[k] = into.get(k, 0) + v
         return self
 
-    def tail(self, count, size, laps=2, lag=.13, grow=1.3, bend=0, flicks=(), swish=None):
-        """A wave from root to tip. `swish` is a curve that makes it larger; `flicks` are times
-        at which the tip whips."""
-        t, louder = self.t, 1 if swish is None else swish
+    def tail(self, count, size, laps=2, lag=.13, grow=1.3, flicks=(), swish=None):
+        """A real tail mostly rests. Now and then it is laid down somewhere else, root first and tip
+        last, and at `flicks` only the last part whips. `swish` is a curve that adds a real lash."""
+        n = max(2, round(laps) + 1)
+        at = [(k + .5 + .3 * self.random.random()) * self.T / n for k in range(n)]
+        to = [size * v for v in self.random.permutation(np.linspace(-1, 1, n))]
+        if not self.loop:
+            to[-1] = 0
         for i in range(count):
             k = i / max(1, count - 1)
-            p = 2 * math.pi * laps * t / self.T
-            v = np.sin(p - i * lag * 2 * math.pi) + .35 * np.sin(2 * p - i * lag * 9 + 1.3)
-            v = size * grow ** i * v * louder + bend * k
-            for at in flicks:
-                s = t - at - .06 * i
-                v += k ** 1.5 * 30 * np.sin(s * 2 * math.pi * 2.1) * np.exp(-((s - .3) / .22) ** 2)
+            v = self.holds([[t + .11 * i, x * grow ** i * (.5 + .5 * k), .75] for t, x in zip(at, to)], hz=2.4, damping=.95)
+            if swish is not None:
+                v = v + swish * size * grow ** i * np.sin(2 * math.pi * 1.5 * self.t - i * lag * 2 * math.pi)
+            for f in flicks:
+                p = np.clip((self.t - f - .035 * i) / .34, 0, 1)
+                v = v + k ** 1.6 * 34 * np.sin(2 * math.pi * p) * np.sin(math.pi * p)
             self.set(f'tail{i + 1}', turn=v)
 
     def ears(self, left=(), right=(), back=0):
@@ -265,19 +271,21 @@ def kitten():
     start, stop = 2.6, 2.6 + STEP * STEPS
     top = STRIDE * STEPS
     # Two pulls in every step, one for each pair of paws.
-    k = np.clip((t - start) / STEP, 0, STEPS)
+    # Up in two rushes, with a stop to look in between.
+    k = np.interp(t, [0, start, start + 1.0, start + 1.9, stop, T], [0, 0, 3, 3, STEPS, STEPS])
+    k = blur(k, .035)
     climb = STRIDE * (k - .72 * np.sin(4 * math.pi * k) / (4 * math.pi))
     climb = np.where(t < start, 0, np.where(t > stop, top, climb))
     # Then the claws slip: three jerks, a long slide and a stop.
     slide = c.path([[0, 0], [11.4, 0], [11.62, .05], [11.95, .055], [12.12, .125], [12.5, .135], [13.7, top + .012], [14.1, top], [T, top]], .035)
     up = climb - slide
     c.root = up
-    going = c.path([[0, 0], [start - .25, 0], [start + .1, 1], [stop - .1, 1], [stop + .35, 0], [T, 0]], .06)
+    going = np.clip(blur((np.gradient(k, t) > .3).astype(float), .05), 0, 1)
     slip = c.path([[0, 0], [11.3, 0], [11.6, .7], [12.4, .8], [12.7, 1], [13.6, 1], [14.2, 0], [T, 0]], .06)
     beat = 2 * math.pi * k
     # Shoulders and hips swing against each other as she pulls.
-    c.set('hips', turn=going * 5 * np.sin(beat) + c.drift(.8, 1), dx=.006 * going * np.cos(2 * beat))
-    c.set('chest', turn=-going * 8 * np.sin(beat + .4) + c.drift(1, 2))
+    c.set('hips', turn=going * 5 * np.sin(beat), dx=.006 * going * np.cos(2 * beat))
+    c.set('chest', turn=-going * 6 * np.sin(beat + .4))
 
     limbs = {'arm': (.82, .10, 0.), 'low': (.87, .28, .5), 'leg': (.83, .60, .5), 'hind': (.40, .87, 0.)}
     middle = {'arm': .045, 'low': .045, 'leg': .0, 'hind': -.03}
@@ -316,8 +324,8 @@ def kitten():
           yaw=c.holds([[.5, -10], [1.7, 6], [stop, 4], [9.5, -14], [10.6, -5], [11.5, 6], [14.5, -10], [16.3, 8], [17.6, 0]]),
           nod=c.holds([[1.7, -6], [7.3, -10], [9.5, 4], [10.6, 10], [11.5, 0], [14.5, 3], [17.6, 0]]))
     c.ears([1.2, 7.4, 9.9, 15.4, 15.6], [6.4, 10.3, 16.9], back=14 * slip)
-    lively = 1 + 1.4 * going + 2 * slip
-    c.tail(4, 6, laps=7, lag=.12, grow=1.25, flicks=[7.6, 9.7, 16], swish=lively)
+    lively = .5 * going + 1.6 * slip
+    c.tail(4, 7, laps=4, lag=.12, grow=1.25, flicks=[7.6, 9.7, 16], swish=lively)
     return dict(idle=c)
 
 
@@ -341,18 +349,17 @@ def black():
 
     play = Clip(4.6, seed=23)
     p = play.path
-    up = spring(p([[0, 0], [.5, 1], [2.9, 1], [3.9, 0], [4.6, 0]], .08), 2.4, .75)
-    # Three lazy swipes at something below: far back, quick through, hang.
-    sx = p([[0, 0], [.55, 0], [.95, .085], [1.10, -.13], [1.35, -.06], [1.55, .05], [1.68, -.125], [1.95, -.05], [2.25, .06], [2.4, -.10], [2.8, -.02], [3.4, .012], [4.0, 0], [4.6, 0]], .025)
-    sy = p([[0, 0], [.55, -.02], [.95, -.075], [1.10, -.055], [1.35, -.03], [1.55, -.05], [1.68, -.05], [1.95, -.03], [2.25, -.05], [2.4, -.04], [2.8, -.015], [3.6, 0], [4.6, 0]], .03)
-    curl = p([[0, 0], [.95, 38], [1.12, -34], [1.4, -8], [1.56, 32], [1.70, -30], [2.0, -6], [2.26, 28], [2.43, -24], [3, 0], [4.6, 0]], .02)
-    play.paw('arm', rest[0] + .004 + sx, rest[1] - .012 + sy, spring(curl, 6, .55))
-    play.set('body', turn=-1.6 * up, dy=-.004 * up)
-    play.set('head', turn=-9 * up + play.holds([[1.0, 5], [1.5, -2], [2.3, 5], [2.9, 0]], .14), dy=-.03 * up, dx=.012 * up,
-             nod=6 * up, yaw=play.holds([[.1, 10], [1.2, -4], [1.7, 9], [2.5, -3], [3.2, 0]], .2))
-    play.ears([.2, 3.6], [.35, 2.7])
+    up = p([[0, 0], [.1, 0], [.36, 1], [3.1, 1], [4.1, 0], [4.6, 0]], .03)
+    # He sees something below and stares. Paw back, swat, swat, and stare again.
+    sx = p([[0, 0], [.9, 0], [1.25, .10], [1.4, .10], [1.5, -.12], [1.62, -.10], [1.78, .06], [1.88, -.13], [2.1, -.11], [2.9, -.10], [3.5, .0], [4.6, 0]], .012)
+    sy = p([[0, 0], [.9, 0], [1.25, -.085], [1.4, -.085], [1.5, -.05], [1.62, -.04], [1.78, -.06], [1.88, -.05], [2.1, -.04], [2.9, -.035], [3.5, 0], [4.6, 0]], .012)
+    curl = p([[0, 0], [.9, 0], [1.25, 40], [1.4, 40], [1.51, -26], [1.62, -10], [1.78, 30], [1.89, -28], [2.1, -8], [2.9, -6], [3.5, 0], [4.6, 0]], .012)
+    play.paw('arm', rest[0] + .004 + sx, rest[1] - .012 + sy, curl)
+    play.set('head', turn=-9 * up + play.holds([[1.42, 4], [1.9, 6], [2.5, 0]], .12), dy=-.03 * up, dx=.012 * up,
+             nod=6 * up, yaw=play.holds([[.12, 10], [1.42, -2], [2.5, 8], [3.2, 0]], .16))
+    play.ears([.2], [.3, 2.6])
     breathe(play, 2)
-    play.tail(5, 6, laps=2, lag=.1, grow=1.4, flicks=[.1, 1.6, 2.6])
+    play.tail(5, 5, laps=1, lag=.1, grow=1.35, flicks=[.6, 1.1, 2.4])
 
     # A long stretch: head down, arm out to the last toe, a shiver, and flat again.
     out = Clip(4.2, seed=25)
@@ -382,7 +389,7 @@ def ginger():
     idle.ears([1.0, 5.2, 5.45], [3.6, 7.4, 7.62, 9.5])
     # Making biscuits: one paw presses while the other opens.
     on = idle.path([[0, 0], [3.6, 0], [4.2, 1], [8.8, 1], [9.5, 0], [11, 0]], .15)
-    press = on * np.sin(2 * math.pi * 11 * idle.t / 11 * 1.0)
+    press = on * np.tanh(2.2 * np.sin(2 * math.pi * idle.t)) / np.tanh(2.2)
     knead(idle, press)
 
     play = Clip(2.6, seed=33)
@@ -469,37 +476,4 @@ def rat():
     return dict(idle=c)
 
 
-def gallop():
-    """One stride. Hind feet land under her, she stretches out, front feet land, she folds up."""
-    c = Clip(.52, loop=True)
-    p = 2 * math.pi * c.t / c.T
-
-    def leg(name, phase, hind, dz):
-        a = p + phase
-        swing = (.5 + .5 * np.cos(a - .25)) ** 1.4         # folded while it travels forwards
-        push = np.clip(-np.sin(a), 0, 1) ** 2               # straight as it leaves the ground
-        if hind:
-            c.set(f'{name}1', turn=6 + 40 * np.sin(a), dz=dz)
-            c.set(f'{name}2', turn=-62 * swing - 16 * push)
-            c.set(f'{name}3', turn=50 * swing - 34 * push)
-        else:
-            c.set(f'{name}1', turn=2 + 42 * np.sin(a) + 8 * swing, dz=dz)
-            c.set(f'{name}2', turn=-78 * swing + 4)
-            c.set(f'{name}3', turn=-34 * swing - 30 * push)
-
-    leg('nh', .35, True, .015)
-    leg('fh', -.35, True, -.09)
-    leg('nf', math.pi - .3, False, .015)
-    leg('ff', math.pi + .4, False, -.09)
-    fold = np.sin(p)
-    c.set('body', turn=4 * np.cos(p), dy=.022 * np.sin(2 * p + .4))
-    c.set('rump', turn=15 * fold, dx=.012 * fold)
-    c.set('chest', turn=-11 * fold)
-    c.set('head', turn=9 * np.sin(p - .15) - 4 * np.cos(p) - 7)
-    c.set('cord', turn=9 + 13 * np.sin(p - 1.5)).set('glow', turn=6 + 9 * np.sin(p - 2.2))
-    for i in range(3):
-        c.set(f'tail{i + 1}', turn=(16, 4, -6)[i] + (12, 13, 15)[i] * np.sin(p - 1.1 - .75 * i))
-    return dict(run=c)
-
-
-CLIPS = {'rat-peek': rat, 'runner': gallop, 'runner-fluffy': gallop, 'calico-bat': calico, 'kitten-climb': kitten, 'black-lounge': black, 'ginger-peek': ginger, 'grey-push': grey}
+CLIPS = {'rat-peek': rat, 'calico-bat': calico, 'kitten-climb': kitten, 'black-lounge': black, 'ginger-peek': ginger, 'grey-push': grey}

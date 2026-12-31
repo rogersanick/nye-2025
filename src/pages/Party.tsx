@@ -2,7 +2,9 @@ import { lazy, Suspense, useCallback, useMemo, useState, type CSSProperties } fr
 import CatPortrait from '../components/CatPortrait'
 import GoalForm from '../components/GoalForm'
 import GregVideo from '../components/GregVideo'
-import LookBack from '../components/LookBack'
+import { Tally } from '../components/LookBack'
+import SillyCat from '../components/SillyCat'
+import { BOX, FLOP, POUNCE, TAIL, WASH } from '../lib/antics'
 import { getGoals, getPastGoals, getUpdate, useNow, usePolling, useReducedMotion } from '../lib/api'
 import {
   CATS,
@@ -87,13 +89,6 @@ export default function Party() {
     setSent((last) => ({ count: (last?.count ?? 0) + 1, cat: goal.cat }))
   }
 
-  /** Someone said how last year went. If they did it, their cat takes a lap of honour. */
-  const onTold = (goal: PastGoal) => {
-    setPast((prev) => prev.map((g) => (g.id === goal.id ? goal : g)))
-    if (goal.outcome === 'yes')
-      setSent((last) => ({ count: (last?.count ?? 0) + 1, cat: goal.cat }))
-  }
-
   return (
     <>
       <div className="scene" aria-hidden="true">
@@ -136,7 +131,7 @@ export default function Party() {
             {past.length ? (
               <p className="mt-5 text-lg">
                 Made a goal last year?{' '}
-                <a href="#last-year" className="link">
+                <a href="/last-year" className="link">
                   Say how it went
                 </a>
               </p>
@@ -200,9 +195,31 @@ export default function Party() {
           <GoalForm closed={closed} onSent={onSent} />
         </section>
 
-        {past.length ? <LookBack goals={past} onTold={onTold} /> : null}
+        {past.length ? (
+          <section id="last-year" className="mx-auto max-w-6xl scroll-mt-4 px-5 pb-20 sm:px-8">
+            <SillyCat name="silly-pounce" {...POUNCE} className="w-[60%] sm:ml-6 sm:w-80" />
+            <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6 rounded-lg border border-gold/50 bg-deep/90 p-5 sm:p-10">
+              <div>
+                <h2 className="font-display text-4xl leading-tight sm:text-5xl">
+                  How did last year go?
+                </h2>
+                <p className="mb-5 mt-3 max-w-prose text-lg leading-relaxed">
+                  A year ago people sent in {past.length} goals. Find yours and say if you did it.
+                </p>
+                <Tally goals={past} />
+              </div>
+              <a href="/last-year" className="button button-red">
+                See last year’s goals
+              </a>
+            </div>
+          </section>
+        ) : null}
 
         <section id="greg" className="mx-auto max-w-6xl scroll-mt-4 px-5 pb-20 sm:px-8">
+          <div className="flex items-end justify-between px-1 sm:px-10">
+            <SillyCat name="silly-tail" {...TAIL} className="w-32 sm:w-48" />
+            <SillyCat name="silly-box" {...BOX} className="w-44 sm:w-64" />
+          </div>
           <div className="grid items-center gap-8 rounded-lg border border-gold/50 bg-deep/90 p-5 sm:p-10 lg:grid-cols-2">
             <div>
               <h2 className="font-display text-4xl leading-tight sm:text-5xl">
@@ -263,7 +280,11 @@ export default function Party() {
           </ul>
         </section>
 
-        <footer className="bg-deep/90">
+        <div className="mx-auto flex max-w-6xl items-end justify-between gap-2 px-3 sm:px-8">
+          <SillyCat name="silly-wash" {...WASH} className="w-[42%] max-w-60" />
+          <SillyCat name="silly-flop" {...FLOP} className="w-[50%] max-w-80" />
+        </div>
+        <footer className="bg-deep">
           <div className="mx-auto flex max-w-6xl flex-wrap items-start justify-between gap-x-10 gap-y-4 px-5 py-8 text-base text-silk/85 sm:px-8">
             <p className="max-w-2xl">
               The Great Race is a Chinese folk tale with many versions. In some of them the rat

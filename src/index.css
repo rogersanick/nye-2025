@@ -145,6 +145,17 @@
     outline-offset: 2px;
   }
 
+  /* A drawn cat, standing on the box below it. The picture holds all its frames. */
+  .silly {
+    @apply relative shrink-0 cursor-pointer touch-manipulation select-none overflow-hidden;
+    -webkit-tap-highlight-color: transparent;
+    transition: translate 110ms linear;
+  }
+  .silly img {
+    @apply pointer-events-none absolute left-0 top-0 h-auto max-w-none;
+    will-change: transform;
+  }
+
   .goal {
     @apply flex items-center gap-4 rounded-lg border border-gold/40 bg-deep/85 p-3;
   }
