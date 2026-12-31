@@ -1,50 +1,26 @@
-# Virtual New Year’s 2025
+# The Year of the Thirteenth Cat
 
-A tiny virtual New Year’s celebration site where guests submit their **2025 goals**, and Greg (Nick’s dad, in Denver) posts a video + written update and reads goals aloud with commentary.
+A family New Year's site for 2027. Guests write down a goal, a lucky cat carries it, and Greg reads
+every goal aloud from Denver. Each goal becomes a lantern in the 3D sky behind the page.
 
-This project uses **React + Vite + Tailwind + r3f/drei** and **Supabase** for storage + database.
+Last year's site is kept at the git tag `nye-2026-final`.
 
-## Setup
-
-1. Install deps:
+## Run it
 
 ```bash
 npm install
+npx vercel link            # once
+npx vercel env pull .env.local
+npm run dev                # site and /api together
 ```
 
-2. Create a `.env` file with:
+`npm run db:setup` creates the tables. It is safe to run again.
 
-```bash
-VITE_SUPABASE_URL=your_url
-VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY=your_publishable_key  # (sb_publishable_...)
+## How it works
 
-# Optional: enables password gate for #/greg (client-side only)
-VITE_GREG_PAGE_PASSWORD=some_password
-```
-
-3. Supabase schema (SQL):
-
-- Run [`supabase/migrations/20251231000100_init.sql`](supabase/migrations/20251231000100_init.sql) in the Supabase SQL editor.
-- Then run [`supabase/migrations/20251231000200_storage_greg_videos.sql`](supabase/migrations/20251231000200_storage_greg_videos.sql).
-
-Tables created:
-
-- `public.goals_2025` (stores goal title + full text)
-- `public.greg_updates` (stores Greg’s message + Storage video path)
-
-Important note: this project intentionally uses **no RLS**. We hide full goal text in the public UI by only selecting `id, display_name, title, created_at` on the guest pages.
-
-4. Storage bucket
-
-- Create a Storage bucket named **`greg-videos`**
-- Set it to **Public** so the site can play Greg’s video via a public URL.
-
-5. Start dev server:
-
-```bash
-npm run dev
-```
-
-## How to use
-
-- **Guests**: open the site, submit a goal, and see the goal title on the wall.\n- **Greg**: visit `#/greg`, enter the password (`VITE_GREG_PAGE_PASSWORD`), then:\n - see all goals including full text\n - upload a video + publish an update (writes to `greg_updates` and uploads into `greg-videos`)
+- **Site:** React, Vite, Tailwind and react-three-fiber. `src/pages/Party.tsx` is the page and `src/scene` is the 3D.
+- **3D in the page:** 3D things follow empty boxes marked `data-slot`, so CSS decides where they go (`src/scene/slots.ts`).
+- **Server:** functions in `/api`. Goals and updates are in Neon Postgres (`db/schema.sql`), videos in Vercel Blob.
+- **Greg:** `/greg`, with the password in `VITE_GREG_PAGE_PASSWORD`. He sees the full goals, ticks them off as he reads, and posts his video or a YouTube link.
+- **Dates:** the year and the closing time are in `src/lib/party.ts`. Goals are stored by year, so older ones stay.
+- **The cats:** each is a painting in `art/` that gets volume, a skeleton, eyelids and animations in Blender. `scripts/cats/build.sh` rebuilds them (needs Blender and `uv`), and `scripts/cats/rigs.json` holds the bones and movements.

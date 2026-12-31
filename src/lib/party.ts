@@ -1,0 +1,50 @@
+// Facts shared by the pages and the server functions in /api.
+
+export const YEAR = 2027
+
+/** Goals lock at 9:00 PM Eastern on December 31, 2026 (7:00 PM in Denver). */
+export const DEADLINE = new Date('2027-01-01T02:00:00Z')
+
+export const LIMITS = { name: 60, title: 90, text: 3000 }
+
+export type CatId =
+  | 'ember'
+  | 'inkwell'
+  | 'barley'
+  | 'drift'
+  | 'pearl'
+  | 'copper'
+  | 'moss'
+  | 'thunder'
+  | 'moth'
+
+/** In the same order as the 3x3 portrait sheet in public/art/nine-cats.webp. */
+export const CATS: { id: CatId; name: string; luck: string; gift: string }[] = [
+  { id: 'ember', name: 'Ember', luck: 'Courage', gift: 'for starting before you feel ready' },
+  { id: 'inkwell', name: 'Inkwell', luck: 'Learning', gift: 'for books, skills and making things' },
+  { id: 'barley', name: 'Barley', luck: 'Health', gift: 'for good meals and longer walks' },
+  { id: 'drift', name: 'Drift', luck: 'Journeys', gift: 'for going, moving and coming back' },
+  { id: 'pearl', name: 'Pearl', luck: 'Love', gift: 'for family, friends and the phone call' },
+  { id: 'copper', name: 'Copper', luck: 'Fortune', gift: 'for work, savings and good timing' },
+  { id: 'moss', name: 'Moss', luck: 'Patience', gift: 'for anything that grows slowly' },
+  { id: 'thunder', name: 'Thunder', luck: 'Strength', gift: 'for heavy things and hard days' },
+  { id: 'moth', name: 'Moth', luck: 'Joy', gift: 'for play, rest and naps in the sun' },
+]
+
+export type PublicGoal = {
+  id: string
+  display_name: string
+  title: string
+  cat: CatId
+  created_at: string
+}
+
+export type FullGoal = PublicGoal & { goal_text: string }
+
+export type GregUpdate = {
+  id: string
+  title: string
+  body: string
+  video_url: string
+  created_at: string
+}
