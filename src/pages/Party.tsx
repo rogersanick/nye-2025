@@ -82,12 +82,15 @@ export default function Party() {
         <section className="mx-auto grid min-h-svh max-w-6xl content-center items-center gap-4 px-5 py-6 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
           <div data-slot="gate" className="h-[44svh] w-full lg:order-2 lg:h-[78svh]" />
           <div className="shade">
-            <h1 className="font-display text-[2.6rem] leading-[1.02] sm:text-6xl xl:text-7xl">
-              The Year of the <span className="text-gold">Thirteenth Cat</span>
+            <h1 className="font-display leading-none">
+              <span className="block text-[2.9rem] sm:text-6xl xl:text-7xl">NYE 2026 Goals</span>
+              <span className="mt-2 block text-2xl text-gold sm:text-3xl">
+                The Year of the Thirteenth Cat
+              </span>
             </h1>
-            <p className="mt-4 max-w-lg text-lg sm:text-xl">
-              Write down your goal for 2027 and a lucky cat will carry it through the gate. Greg
-              reads them all aloud tonight. Next year, you will be held accountable.
+            <p className="mt-4 max-w-lg text-lg leading-snug sm:text-xl">
+              Send in your goal for 2027. Tonight, Greg reads every goal aloud on video from Denver,
+              with commentary. Next year, you will be held accountable.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               {update ? (
