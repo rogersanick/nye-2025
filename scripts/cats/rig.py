@@ -1,22 +1,16 @@
-"""Step 2 of 2, run inside Blender: gives each shell a skeleton, eyelids and animations, then
-writes public/models/cats/<name>.glb. Run through scripts/cats/build.sh.
-
-rigs.json, per cat:
-  bones  name, from, to, parent, reach. Fractions of the painting from the top left.
-  lids   bone names lid_l and lid_r are added here from: centre, radius, tilt, fur (where to
-         copy fur from). They rest closed. The page opens them and makes the cat blink.
-  clips  (none for things that do not move)
-         name -> per bone, keys of [time, turn, nod?, yaw?] in degrees.
-         turn: in the picture plane, anticlockwise. nod and yaw: in depth.
+"""Step 2 of 2, run inside Blender: gives each shell its skeleton (cats.py), eyelids and
+movement (motion.py), then writes public/models/cats/<name>.glb. Run through build.sh.
 """
-import bpy, json, math, sys
+import bpy, math, sys
 import numpy as np
 from pathlib import Path
 from mathutils import Matrix, Vector
 
 ROOT = Path(__file__).resolve().parents[2]
-RIGS = json.loads((ROOT / 'scripts/cats/rigs.json').read_text())
-FPS = 30
+sys.path.insert(0, str(ROOT / 'scripts/cats'))
+from cats import CATS
+from motion import CLIPS, FPS, solve
+
 names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 
 
@@ -74,7 +68,12 @@ def build(name, cfg):
     body = bpy.data.objects.new(name, mesh)
     scene.collection.objects.link(body)
 
-    if cfg['clips']:
+    clips = CLIPS[name]() if name in CLIPS else {}
+    if clips:
+        if any(hasattr(c, 'root') for c in clips.values()):
+            # A bone that carries the whole cat, for clips that travel.
+            bones = [{'name': 'root', 'from': [.5, .5], 'to': [.5, .4]}] + [
+                b if b.get('parent') else {**b, 'parent': 'root'} for b in bones]
         armature = bpy.data.armatures.new('skeleton')
         rig = bpy.data.objects.new('rig', armature)
         scene.collection.objects.link(rig)
@@ -96,36 +95,50 @@ def build(name, cfg):
         body.modifiers.new('rig', 'ARMATURE').object = rig
 
         rig.animation_data_create()
-        for clip, spec in cfg['clips'].items():
-            action = bpy.data.actions.new(clip)
+        rest = {p.name: p.bone.matrix_local.to_3x3() for p in rig.pose.bones}
+        for clip_name, clip in clips.items():
+            action = bpy.data.actions.new(clip_name)
             action.use_fake_user = True
             rig.animation_data.action = action
-            for bone, keys in spec['keys'].items():
-                pose = rig.pose.bones[bone]
+            poses = solve(cfg, clip, W / H)
+            if hasattr(clip, 'root'):
+                poses['root'] = {'dy': -clip.root, 'dx': getattr(clip, 'across', 0.)}
+            count = len(clip.t)
+            for pose in rig.pose.bones:
+                if pose.name.startswith('lid_'):
+                    continue
                 pose.rotation_mode = 'QUATERNION'
-                rest = pose.bone.matrix_local.to_3x3()
-                for t, turn, *depth in keys:
-                    nod, yaw = (list(depth) + [0, 0])[:2]
+                own = poses.get(pose.name, {})
+                get = lambda k: np.broadcast_to(own.get(k, 0.), count)
+                r, back = rest[pose.name], rest[pose.name].inverted()
+                turns, last = np.empty((count, 4)), None
+                for i, (turn, nod, yaw) in enumerate(zip(get('turn'), get('nod'), get('yaw'))):
                     spin = (Matrix.Rotation(math.radians(-turn), 3, 'Y') @ Matrix.Rotation(math.radians(yaw), 3, 'Z')
                             @ Matrix.Rotation(math.radians(nod), 3, 'X'))
-                    pose.rotation_quaternion = (rest.inverted() @ spin @ rest).to_quaternion()
-                    pose.keyframe_insert('rotation_quaternion', frame=round(t * FPS))
-            # Bones that a clip leaves alone still need a key, or they keep the last clip's pose.
+                    q = (back @ spin @ r).to_quaternion()
+                    if last is not None:
+                        q.make_compatible(last)
+                    turns[i], last = q, q
+                moves = np.array([get('dx'), -get('dz'), -get('dy')]).T @ np.array(back).T
+                sizes = np.ones((count, 3))
+                sizes[:, 1] += get('stretch')
+                for path, values in (('rotation_quaternion', turns), ('location', moves), ('scale', sizes)):
+                    for i in range(values.shape[1]):
+                        curve = action.fcurves.new(f'pose.bones["{pose.name}"].{path}', index=i)
+                        curve.keyframe_points.add(count)
+                        curve.keyframe_points.foreach_set('co', np.stack([np.arange(count), values[:, i]], 1).ravel())
+                        curve.keyframe_points.foreach_set('interpolation', [1] * count)   # straight lines
+                        curve.update()
             for pose in rig.pose.bones:
-                if pose.name not in spec['keys'] and not pose.name.startswith('lid_'):
-                    pose.rotation_mode = 'QUATERNION'
-                    pose.rotation_quaternion = (1, 0, 0, 0)
-                    pose.keyframe_insert('rotation_quaternion', frame=0)
-            for pose in rig.pose.bones:
-                pose.rotation_quaternion = (1, 0, 0, 0)
+                pose.matrix_basis.identity()
 
     out = ROOT / 'public/models/cats'
     out.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=str(out / f'{name}.glb'), export_format='GLB', export_yup=True,
                               export_animation_mode='ACTIONS', export_materials='NONE', export_normals=False,
                               export_force_sampling=True, export_optimize_animation_size=True)
-    print('RIGGED', name, len(verts), 'points,', list(cfg['clips']))
+    print('RIGGED', name, len(verts), 'points,', list(clips))
 
 
-for name in names or RIGS:
-    build(name, RIGS[name])
+for name in names or CATS:
+    build(name, CATS[name])

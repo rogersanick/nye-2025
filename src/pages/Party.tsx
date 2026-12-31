@@ -9,21 +9,27 @@ import SceneFallback from '../scene/SceneFallback'
 // Loaded separately, so the text and form are ready before the 3D is.
 const Scene = lazy(() => import('../scene/Scene'))
 
+/** The folk tale of the Great Race. The tapestries are listed in Scene.tsx. */
 const STORY = [
+  {
+    art: 'promise',
+    title: 'The cat asked the rat to wake her',
+    text: 'In the old Chinese story, the Jade Emperor called the animals to a race across a wide river. The first twelve to finish would each be given a year. The cat and the rat were good friends, and the cat was a heavy sleeper. So the night before, she asked the rat to wake her. The rat promised.',
+  },
   {
     art: 'race',
     title: 'She slept through the race',
-    text: 'The old story goes that the animals once raced across a great river, and the first twelve home were each given a year. The cat had asked the rat to wake her. The rat did not. When she opened her eyes the race was over and every year was taken.',
+    text: 'In the morning the rat left without a word. He rode across the river on the back of the ox, jumped off at the last moment, and came in first. Then came the ox, tiger, rabbit, dragon, snake, horse, goat, monkey, rooster, dog and pig. That made twelve, and every year was taken.',
   },
   {
-    art: 'gate',
-    title: 'So she took the moment in between',
-    text: 'A cat does not chase what has already left. She climbed to the pass where one year ends and the next begins, sat down in the middle of the gate, and would not move. No new year could get by without stepping over her. In the end they made it official. The twelve keep the years. The cat keeps the door.',
+    art: 'thirteenth',
+    title: 'She came in thirteenth',
+    text: 'By the time the cat got there, soaked to the skin, the race was over and there was no year left for her. That is why the Chinese zodiac has a Year of the Rat but no Year of the Cat. It is also why, to this day, cats chase rats.',
   },
   {
     art: 'nine',
-    title: 'Nine lives, nine kinds of luck',
-    text: 'It is a big door, so she kept one life and gave the other eight a lantern each. On the last night of the year all nine come down the mountain to collect wishes. There is one rule: a wish only counts if it is written down and read aloud. For the reading aloud, they found a man in Denver.',
+    title: 'Nobody sleeps through this one',
+    text: 'Tonight the cats are wide awake, and they brought lanterns. Pick one and write down your goal for 2027 before the gate closes. Then Greg reads every goal aloud, so nobody can say they were not woken up.',
   },
 ]
 
@@ -126,7 +132,7 @@ export default function Party() {
         </section>
 
         <section id="story" className="mx-auto max-w-6xl px-5 sm:px-8">
-          <h2 className="sr-only">The story of the thirteenth cat</h2>
+          <h2 className="sr-only">The story of the Great Race</h2>
           {STORY.map((chapter, i) => (
             <article
               key={chapter.title}
@@ -134,7 +140,7 @@ export default function Party() {
             >
               <div
                 data-slot={`tapestry-${i}`}
-                style={{ '--painting': `url(/art/tapestry-${chapter.art}.webp)` } as CSSProperties}
+                style={{ '--painting': `url(/art/story-${chapter.art}.webp)` } as CSSProperties}
                 className={`mx-auto h-[72svh] max-h-[36rem] w-full lg:h-[90svh] lg:max-h-none ${i % 2 ? 'lg:order-2' : ''}`}
               />
               <div className="shade">
@@ -157,7 +163,7 @@ export default function Party() {
               </h2>
               {closed ? null : (
                 <p className="mt-2 max-w-md text-lg sm:text-xl">
-                  Pick a cat, say what you want, let it go.
+                  Pick a cat to carry it. Tonight, Greg reads it aloud.
                 </p>
               )}
             </div>
@@ -230,9 +236,10 @@ export default function Party() {
         <footer className="bg-deep/90">
           <div className="mx-auto flex max-w-6xl flex-wrap items-start justify-between gap-x-10 gap-y-4 px-5 py-8 text-base text-silk/85 sm:px-8">
             <p className="max-w-2xl">
-              This is a family fairy tale. Its beginning comes from the Chinese folk tale of the
-              Great Race, where the cat misses her place in the zodiac. The rest we made up. By the
-              lunar calendar, the Year of the Goat begins on February 6, 2027.
+              The Great Race is a Chinese folk tale with many versions. In some of them the rat
+              forgets to wake the cat, and in some he pushes her into the river. In Vietnam the cat
+              does get a year. By the lunar calendar, the Year of the Goat begins on February 6,
+              2027.
             </p>
             <a href="/greg" className="link">
               Are you Greg?

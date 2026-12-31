@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useMemo, useRef, type RefObject } from 'react'
 import { useTexture } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
@@ -107,60 +107,68 @@ function Tassel({ x }: { x: number }) {
   )
 }
 
-/** The kitten climbs up the edge of the cloth and slides back down. */
-function ClimbingKitten({ still }: { still: boolean }) {
-  const group = useRef<THREE.Group>(null!)
-  const motion = useRef({ y: -1.9, goal: -1.9 })
-  useFrame((_, delta) => {
-    const m = motion.current
-    // Slowly losing her grip.
-    if (!still) m.goal = Math.max(-2.45, m.goal - delta * 0.07)
-    m.y = THREE.MathUtils.damp(m.y, m.goal, 2.6, delta)
-    group.current.position.y = m.y
-  })
+/** The kitten climbs the edge of the cloth after the rat, who sits on top of it. */
+function Chase({ still }: { still: boolean }) {
+  const time = useRef(0)
   return (
-    <group ref={group} position={[-W / 2 - 0.02, -1.9, 0.2]}>
+    <>
       <PaintedCat
         name="kitten-climb"
         still={still}
-        playEvery={5}
-        scale={1.3}
-        onPlay={() => {
-          motion.current.goal = Math.min(-0.95, motion.current.goal + 0.75)
-        }}
+        time={{ ref: time, lead: true }}
+        position={[-W / 2 + 0.03, -1.84, 0.2]}
+        scale={1.25}
       />
-    </group>
+      <Rat still={still} time={{ ref: time }} />
+    </>
   )
 }
 
-/** The ginger cat leans out from behind the cloth, then hides again. */
+/** He hides behind the cloth. */
+function Rat({ still, time }: { still: boolean; time?: { ref: RefObject<number> } }) {
+  return (
+    <PaintedCat
+      name="rat-peek"
+      still={still}
+      time={time}
+      position={[-0.42, 0.07, -0.14]}
+      scale={0.62}
+    />
+  )
+}
+
+/** The ginger cat shows one eye, then his whole face, then hides again. */
 function PeekingCat({ still }: { still: boolean }) {
   const group = useRef<THREE.Group>(null!)
-  useFrame(({ clock }, delta) => {
-    const t = clock.elapsedTime % 11
-    const out = still || (t > 1.2 && t < 8.6)
-    const x = W / 2 + (out ? -0.05 : -0.95)
-    group.current.position.x = THREE.MathUtils.damp(
-      group.current.position.x,
-      x,
-      out ? 3.2 : 7,
-      delta,
-    )
+  const motion = useRef({ out: 0, speed: 0 })
+  useFrame(({ clock }, frame) => {
+    const t = clock.elapsedTime % 15
+    const goal = still ? 1 : t < 0.8 ? 0 : t < 2.3 ? 0.42 : t < 2.9 ? 0.3 : t < 12.6 ? 1 : 0
+    const m = motion.current
+    // A soft spring, so he leans out quickly and settles.
+    for (let left = Math.min(frame, 0.05); left > 0; left -= 0.008) {
+      const dt = Math.min(left, 0.008)
+      m.speed += ((goal - m.out) * 70 - m.speed * 12.5) * dt
+      m.out += m.speed * dt
+    }
+    group.current.position.x = W / 2 - 1.05 + 0.96 * m.out
+    group.current.rotation.z = (1 - m.out) * -0.05
   })
   return (
-    <group ref={group} position={[W / 2 - 0.95, -1.35, -0.16]}>
-      <PaintedCat name="ginger-peek" still={still} playEvery={4} scale={1.5} />
+    <group ref={group} position={[W / 2 - 1.05, -1.35, -0.16]}>
+      <PaintedCat name="ginger-peek" still={still} playEvery={5} scale={1.5} />
     </group>
   )
 }
 
-export type TapestryCat = 'climbs' | 'lounges' | 'peeks'
+export type TapestryCat = 'climbs' | 'lounges' | 'peeks' | 'rat'
 
 /** Room for the cat beside or above the cloth, in cloth units, so phones do not crop it. */
 const ROOM = {
-  climbs: { left: 0.62, right: 0.16, top: 0.3 },
+  climbs: { left: 0.56, right: 0.16, top: 0.42 },
   lounges: { left: 0.16, right: 0.16, top: 0.62 },
   peeks: { left: 0.16, right: 0.72, top: 0.3 },
+  rat: { left: 0.16, right: 0.16, top: 0.42 },
 }
 
 export default function Tapestry({
@@ -239,7 +247,8 @@ export default function Tapestry({
         </mesh>
       ))}
       <group ref={friends}>
-        {cat === 'climbs' ? <ClimbingKitten still={still} /> : null}
+        {cat === 'climbs' ? <Chase still={still} /> : null}
+        {cat === 'rat' ? <Rat still={still} /> : null}
         {cat === 'peeks' ? <PeekingCat still={still} /> : null}
         {cat === 'lounges' ? (
           <PaintedCat

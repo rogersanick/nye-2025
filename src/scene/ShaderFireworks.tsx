@@ -1,28 +1,20 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
+import { useImperativeHandle, useMemo, useRef, type Ref } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 
-type FireworkSpawnOptions = {
-  count?: number
-  radius?: number
-  size?: number
-  duration?: number
-  color?: THREE.Color
-  shape?: 'sphere' | 'ring' | 'palm' | 'disc'
-  texture?: 'soft' | 'ring' | 'spark' | 'streak'
+export type Burst = {
+  at: THREE.Vector3
+  count: number
+  radius: number
+  size: number
+  seconds: number
+  color: string
+  star: boolean
 }
+export type FireworksHandle = { spawn: (burst: Burst) => void }
 
-export type ShaderFireworksRef = {
-  spawn: (position: THREE.Vector3, options?: FireworkSpawnOptions) => void
-}
-
-type Explosion = {
-  points: THREE.Points
-  geometry: THREE.BufferGeometry
-  material: THREE.ShaderMaterial
-  age: number
-  duration: number
-}
+const MOST = 600
+const POOL = 14
 
 const remapGLSL = `
 float remap(float value, float inMin, float inMax, float outMin, float outMax) {
@@ -50,11 +42,10 @@ void main() {
   explodingProgress = 1.0 - pow(1.0 - explodingProgress, 3.0);
   newPosition *= explodingProgress;
 
-  // Falling
+  // Falling, straight down whichever way the burst is turned
   float fallingProgress = remap(progress, 0.1, 1.0, 0.0, 1.0);
   fallingProgress = clamp(fallingProgress, 0.0, 1.0);
   fallingProgress = 1.0 - pow(1.0 - fallingProgress, 3.0);
-  newPosition.y -= fallingProgress * 0.2;
 
   // Scaling
   float sizeOpeningProgress = remap(progress, 0.0, 0.125, 0.0, 1.0);
@@ -70,6 +61,7 @@ void main() {
 
   // Final position
   vec4 modelPosition = modelMatrix * vec4(newPosition, 1.0);
+  modelPosition.y -= fallingProgress * 0.45;
   vec4 viewPosition = viewMatrix * modelPosition;
   gl_Position = projectionMatrix * viewPosition;
 
@@ -82,301 +74,104 @@ void main() {
 `
 
 const fireworkFragmentShader = `
-uniform sampler2D uTexture;
 uniform vec3 uColor;
+uniform float uStar;
 
 void main() {
-  float textureAlpha = texture(uTexture, gl_PointCoord).r;
+  // A soft dot, or a dot with four faint rays.
+  vec2 p = gl_PointCoord * 2.0 - 1.0;
+  float d = length(p);
+  float dot = pow(max(0.0, 1.0 - d), 1.7);
+  float rays = max(0.0, 1.0 - d) * exp(-14.0 * min(abs(p.x), abs(p.y)));
+  float textureAlpha = min(1.0, dot + uStar * rays);
   gl_FragColor = vec4(uColor, textureAlpha);
   #include <colorspace_fragment>
 }
 `
 
-function createAlphaTextureSoft() {
-  const size = 128
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return null
+/**
+ * Fireworks drawn as points. All of them are made once and reused, so a new burst never makes the
+ * page stutter.
+ */
+export default function ShaderFireworks({ ref }: { ref: Ref<FireworksHandle> }) {
+  const { gl, size } = useThree()
 
-  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
-  g.addColorStop(0, 'rgba(255,255,255,1)')
-  g.addColorStop(0.25, 'rgba(255,255,255,0.85)')
-  g.addColorStop(0.65, 'rgba(255,255,255,0.18)')
-  g.addColorStop(1, 'rgba(255,255,255,0)')
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, size, size)
-
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.minFilter = THREE.LinearFilter
-  tex.magFilter = THREE.LinearFilter
-  tex.generateMipmaps = false
-  tex.flipY = false
-  return tex
-}
-
-function createAlphaTextureRing() {
-  const size = 128
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return null
-
-  ctx.clearRect(0, 0, size, size)
-  const cx = size / 2
-  const cy = size / 2
-  const r = size * 0.28
-  ctx.strokeStyle = 'rgba(255,255,255,0.9)'
-  ctx.lineWidth = size * 0.06
-  ctx.beginPath()
-  ctx.arc(cx, cy, r, 0, Math.PI * 2)
-  ctx.stroke()
-
-  // Soft falloff
-  const g = ctx.createRadialGradient(cx, cy, r * 0.65, cx, cy, size * 0.52)
-  g.addColorStop(0, 'rgba(255,255,255,0)')
-  g.addColorStop(0.55, 'rgba(255,255,255,0.7)')
-  g.addColorStop(1, 'rgba(255,255,255,0)')
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, size, size)
-
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.minFilter = THREE.LinearFilter
-  tex.magFilter = THREE.LinearFilter
-  tex.generateMipmaps = false
-  tex.flipY = false
-  return tex
-}
-
-function createAlphaTextureSpark() {
-  const size = 128
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return null
-
-  const cx = size / 2
-  const cy = size / 2
-  ctx.clearRect(0, 0, size, size)
-
-  // 8-point star sparkle
-  ctx.save()
-  ctx.translate(cx, cy)
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)'
-  ctx.lineWidth = 6
-  for (let i = 0; i < 4; i++) {
-    ctx.rotate(Math.PI / 4)
-    ctx.beginPath()
-    ctx.moveTo(-42, 0)
-    ctx.lineTo(42, 0)
-    ctx.stroke()
-  }
-  ctx.restore()
-
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, size / 2)
-  g.addColorStop(0, 'rgba(255,255,255,0.95)')
-  g.addColorStop(0.2, 'rgba(255,255,255,0.55)')
-  g.addColorStop(0.7, 'rgba(255,255,255,0.12)')
-  g.addColorStop(1, 'rgba(255,255,255,0)')
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, size, size)
-
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.minFilter = THREE.LinearFilter
-  tex.magFilter = THREE.LinearFilter
-  tex.generateMipmaps = false
-  tex.flipY = false
-  return tex
-}
-
-function createAlphaTextureStreak() {
-  const size = 128
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return null
-
-  ctx.clearRect(0, 0, size, size)
-  const g = ctx.createLinearGradient(0, size / 2, size, size / 2)
-  g.addColorStop(0, 'rgba(255,255,255,0)')
-  g.addColorStop(0.25, 'rgba(255,255,255,0.18)')
-  g.addColorStop(0.5, 'rgba(255,255,255,0.95)')
-  g.addColorStop(0.75, 'rgba(255,255,255,0.18)')
-  g.addColorStop(1, 'rgba(255,255,255,0)')
-  ctx.fillStyle = g
-  ctx.fillRect(0, size * 0.46, size, size * 0.08)
-
-  const g2 = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
-  g2.addColorStop(0, 'rgba(255,255,255,0.65)')
-  g2.addColorStop(0.6, 'rgba(255,255,255,0.12)')
-  g2.addColorStop(1, 'rgba(255,255,255,0)')
-  ctx.fillStyle = g2
-  ctx.fillRect(0, 0, size, size)
-
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.minFilter = THREE.LinearFilter
-  tex.magFilter = THREE.LinearFilter
-  tex.generateMipmaps = false
-  tex.flipY = false
-  return tex
-}
-
-export const ShaderFireworks = forwardRef<ShaderFireworksRef, { maxExplosions?: number }>(
-  ({ maxExplosions = 24 }, ref) => {
-    const groupRef = useRef<THREE.Group>(null)
-    const explosionsRef = useRef<Explosion[]>([])
-    const { gl, size } = useThree()
-
-    const textures = useMemo(
-      () => ({
-        soft: createAlphaTextureSoft(),
-        ring: createAlphaTextureRing(),
-        spark: createAlphaTextureSpark(),
-        streak: createAlphaTextureStreak(),
-      }),
-      [],
-    )
-    const resolution = useMemo(() => new THREE.Vector2(), [])
-
-    useEffect(() => {
-      const dpr = gl.getPixelRatio()
-      resolution.set(size.width * dpr, size.height * dpr)
-    }, [gl, size.height, size.width, resolution])
-
-    const spawn = (position: THREE.Vector3, options?: FireworkSpawnOptions) => {
-      if (!groupRef.current) return
-      const texKey = options?.texture ?? 'soft'
-      const alphaTexture = textures[texKey]
-      if (!alphaTexture) return
-
-      const count = options?.count ?? Math.round(650 + Math.random() * 900)
-      const radius = options?.radius ?? 0.8 + Math.random() * 1.1
-      const uSize = options?.size ?? 0.07 + Math.random() * 0.05
-      const duration = options?.duration ?? 2.6
-      const shape = options?.shape ?? 'sphere'
-      const color = options?.color ?? new THREE.Color().setHSL(Math.random(), 1, 0.7)
-
-      // Cap number of active explosions to avoid runaway GPU memory.
-      const active = explosionsRef.current
-      if (active.length >= maxExplosions) {
-        const old = active.shift()
-        if (old) {
-          groupRef.current.remove(old.points)
-          old.geometry.dispose()
-          old.material.dispose()
-        }
-      }
-
-      const positionsArray = new Float32Array(count * 3)
-      const sizesArray = new Float32Array(count)
-      const timeMultipliersArray = new Float32Array(count)
-
-      for (let i = 0; i < count; i++) {
-        const i3 = i * 3
-        let x = 0
-        let y = 0
-        let z = 0
-
-        if (shape === 'ring') {
-          // Flat-ish ring in XZ with a little vertical jitter
-          const r = radius * (0.82 + Math.random() * 0.18)
-          const theta = Math.random() * Math.PI * 2
-          x = r * Math.cos(theta)
-          z = r * Math.sin(theta)
-          y = (Math.random() - 0.5) * radius * 0.15
-        } else if (shape === 'disc') {
-          // Filled disc with more density towards edge
-          const theta = Math.random() * Math.PI * 2
-          const r = radius * (0.35 + Math.random() * 0.65)
-          x = r * Math.cos(theta)
-          z = r * Math.sin(theta)
-          y = (Math.random() - 0.5) * radius * 0.2
-        } else if (shape === 'palm') {
-          // “Palm” burst: mostly upward hemisphere
-          const r = radius * (0.75 + Math.random() * 0.25)
-          const phi = Math.random() * (Math.PI * 0.6)
-          const theta = Math.random() * Math.PI * 2
-          x = r * Math.sin(phi) * Math.cos(theta)
-          y = r * Math.cos(phi)
-          z = r * Math.sin(phi) * Math.sin(theta)
-        } else {
-          // sphere (default)
-          const r = radius * (0.75 + Math.random() * 0.25)
-          const phi = Math.random() * Math.PI
-          const theta = Math.random() * Math.PI * 2
-          x = r * Math.sin(phi) * Math.cos(theta)
-          y = r * Math.cos(phi)
-          z = r * Math.sin(phi) * Math.sin(theta)
-        }
-
-        positionsArray[i3] = x
-        positionsArray[i3 + 1] = y
-        positionsArray[i3 + 2] = z
-
-        sizesArray[i] = Math.random()
-        timeMultipliersArray[i] = 1 + Math.random()
-      }
-
+  const pool = useMemo(() => {
+    const spots = new Float32Array(MOST * 3)
+    const sizes = new Float32Array(MOST)
+    const times = new Float32Array(MOST)
+    const spot = new THREE.Vector3()
+    for (let i = 0; i < MOST; i++) {
+      spot
+        .randomDirection()
+        .multiplyScalar(0.75 + Math.random() * 0.25)
+        .toArray(spots, i * 3)
+      sizes[i] = Math.random()
+      times[i] = 1 + Math.random()
+    }
+    return Array.from({ length: POOL }, () => {
       const geometry = new THREE.BufferGeometry()
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positionsArray, 3))
-      geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(sizesArray, 1))
-      geometry.setAttribute(
-        'aTimeMultiplier',
-        new THREE.Float32BufferAttribute(timeMultipliersArray, 1),
-      )
-
+      geometry.setAttribute('position', new THREE.BufferAttribute(spots, 3))
+      geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1))
+      geometry.setAttribute('aTimeMultiplier', new THREE.BufferAttribute(times, 1))
       const material = new THREE.ShaderMaterial({
         vertexShader: fireworkVertexShader,
         fragmentShader: fireworkFragmentShader,
         uniforms: {
-          uSize: new THREE.Uniform(uSize),
-          uResolution: new THREE.Uniform(resolution),
-          uTexture: new THREE.Uniform(alphaTexture),
-          uColor: new THREE.Uniform(color),
-          uProgress: new THREE.Uniform(0),
+          uSize: { value: 0 },
+          uResolution: { value: new THREE.Vector2() },
+          uColor: { value: new THREE.Color() },
+          uStar: { value: 0 },
+          uProgress: { value: 1 },
         },
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
-        toneMapped: true,
       })
-
       const points = new THREE.Points(geometry, material)
-      points.position.copy(position)
-      groupRef.current.add(points)
-
-      active.push({ points, geometry, material, age: 0, duration })
-    }
-
-    useImperativeHandle(ref, () => ({ spawn }), [textures, resolution])
-
-    useFrame((_, delta) => {
-      const group = groupRef.current
-      if (!group) return
-      const active = explosionsRef.current
-      if (!active.length) return
-
-      for (let i = active.length - 1; i >= 0; i--) {
-        const ex = active[i]
-        ex.age += delta
-        const t = Math.min(1, ex.age / ex.duration)
-        ex.material.uniforms.uProgress.value = t
-
-        if (t >= 1) {
-          group.remove(ex.points)
-          ex.geometry.dispose()
-          ex.material.dispose()
-          active.splice(i, 1)
-        }
-      }
+      points.frustumCulled = false
+      points.visible = false
+      return { points, geometry, uniforms: material.uniforms, age: 0, seconds: 1 }
     })
+  }, [])
+  const next = useRef(0)
 
-    return <group ref={groupRef} />
-  },
-)
+  useImperativeHandle(
+    ref,
+    () => ({
+      spawn: ({ at, count, radius, size: dot, seconds, color, star }) => {
+        const b = pool[next.current++ % POOL]
+        b.points.position.copy(at)
+        b.points.scale.setScalar(radius)
+        b.points.rotation.set(Math.random() * 6, Math.random() * 6, 0)
+        b.geometry.setDrawRange(0, Math.min(MOST, count))
+        b.uniforms.uSize.value = dot
+        b.uniforms.uColor.value.set(color)
+        b.uniforms.uStar.value = star ? 0.8 : 0
+        b.age = 0
+        b.seconds = seconds
+        b.points.visible = true
+      },
+    }),
+    [pool],
+  )
 
-ShaderFireworks.displayName = 'ShaderFireworks'
+  useFrame((_, delta) => {
+    const dpr = gl.getPixelRatio()
+    for (const b of pool) {
+      if (!b.points.visible) continue
+      b.age += Math.min(delta, 0.05)
+      b.uniforms.uResolution.value.set(size.width * dpr, size.height * dpr)
+      b.uniforms.uProgress.value = b.age / b.seconds
+      if (b.age >= b.seconds) b.points.visible = false
+    }
+  })
+
+  return (
+    <group>
+      {pool.map((b, i) => (
+        <primitive key={i} object={b.points} />
+      ))}
+    </group>
+  )
+}
