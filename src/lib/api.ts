@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react'
-import type { CatId, FullGoal, GregUpdate, PublicGoal } from './party'
+import type {
+  CatId,
+  FullGoal,
+  FullPastGoal,
+  GregUpdate,
+  OutcomeId,
+  PastGoal,
+  PublicGoal,
+} from './party'
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response
@@ -25,9 +33,14 @@ export const sendGoal = (goal: { name: string; title: string; text: string; cat:
   request<{ goal: PublicGoal }>('/api/goals', post(goal)).then((r) => r.goal)
 
 export const getFullGoals = (password: string) =>
-  request<{ goals: FullGoal[] }>('/api/goals', { headers: { 'x-greg-password': password } }).then(
-    (r) => r.goals,
-  )
+  request<{ goals: FullGoal[]; past: FullPastGoal[] }>('/api/goals', {
+    headers: { 'x-greg-password': password },
+  })
+
+export const getPastGoals = () => request<{ goals: PastGoal[] }>('/api/past').then((r) => r.goals)
+
+export const sendOutcome = (answer: { id: string; outcome: OutcomeId; note: string }) =>
+  request<{ goal: PastGoal }>('/api/past', post(answer)).then((r) => r.goal)
 
 export const getUpdate = () =>
   request<{ update: GregUpdate | null }>('/api/update').then((r) => r.update)

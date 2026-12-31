@@ -2,8 +2,16 @@ import { lazy, Suspense, useCallback, useMemo, useState, type CSSProperties } fr
 import CatPortrait from '../components/CatPortrait'
 import GoalForm from '../components/GoalForm'
 import GregVideo from '../components/GregVideo'
-import { getGoals, getUpdate, useNow, usePolling, useReducedMotion } from '../lib/api'
-import { CATS, DEADLINE, type CatId, type GregUpdate, type PublicGoal } from '../lib/party'
+import LookBack from '../components/LookBack'
+import { getGoals, getPastGoals, getUpdate, useNow, usePolling, useReducedMotion } from '../lib/api'
+import {
+  CATS,
+  DEADLINE,
+  type CatId,
+  type GregUpdate,
+  type PastGoal,
+  type PublicGoal,
+} from '../lib/party'
 import SceneFallback from '../scene/SceneFallback'
 
 // Loaded separately, so the text and form are ready before the 3D is.
@@ -48,6 +56,7 @@ export default function Party() {
   const [goals, setGoals] = useState<PublicGoal[]>([])
   const [goalsError, setGoalsError] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [past, setPast] = useState<PastGoal[]>([])
   const [update, setUpdate] = useState<GregUpdate | null>(null)
   const [sent, setSent] = useState<{ count: number; cat: CatId } | null>(null)
 
@@ -64,7 +73,11 @@ export default function Party() {
   const loadUpdate = useCallback(() => {
     getUpdate().then(setUpdate, () => undefined)
   }, [])
+  const loadPast = useCallback(() => {
+    getPastGoals().then(setPast, () => undefined)
+  }, [])
   usePolling(loadGoals, 15)
+  usePolling(loadPast, 45)
   usePolling(loadUpdate, 30)
 
   const goalIds = useMemo(() => goals.map((g) => g.id), [goals])
@@ -72,6 +85,13 @@ export default function Party() {
   const onSent = (goal: PublicGoal) => {
     setGoals((prev) => [goal, ...prev.filter((g) => g.id !== goal.id)])
     setSent((last) => ({ count: (last?.count ?? 0) + 1, cat: goal.cat }))
+  }
+
+  /** Someone said how last year went. If they did it, their cat takes a lap of honour. */
+  const onTold = (goal: PastGoal) => {
+    setPast((prev) => prev.map((g) => (g.id === goal.id ? goal : g)))
+    if (goal.outcome === 'yes')
+      setSent((last) => ({ count: (last?.count ?? 0) + 1, cat: goal.cat }))
   }
 
   return (
@@ -113,6 +133,14 @@ export default function Party() {
                 Hear the story
               </a>
             </div>
+            {past.length ? (
+              <p className="mt-5 text-lg">
+                Made a goal last year?{' '}
+                <a href="#last-year" className="link">
+                  Say how it went
+                </a>
+              </p>
+            ) : null}
             <p className="mt-6 text-lg">
               {closed ? (
                 'The gate is closed. Happy New Year!'
@@ -171,6 +199,8 @@ export default function Party() {
           </div>
           <GoalForm closed={closed} onSent={onSent} />
         </section>
+
+        {past.length ? <LookBack goals={past} onTold={onTold} /> : null}
 
         <section id="greg" className="mx-auto max-w-6xl scroll-mt-4 px-5 pb-20 sm:px-8">
           <div className="grid items-center gap-8 rounded-lg border border-gold/50 bg-deep/90 p-5 sm:p-10 lg:grid-cols-2">

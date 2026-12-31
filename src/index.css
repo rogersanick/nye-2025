@@ -131,6 +131,20 @@
     outline-offset: 2px;
   }
 
+  .outcome-choice {
+    @apply relative block cursor-pointer rounded-xl border border-ink/40 bg-white/40 px-1 py-3 text-center transition-colors hover:bg-gold/30;
+  }
+  .outcome-choice input {
+    @apply absolute inset-0 h-full w-full cursor-pointer opacity-0;
+  }
+  .outcome-choice:has(:checked) {
+    @apply border-ink bg-ink text-silk;
+  }
+  .outcome-choice:has(:focus-visible) {
+    outline: 3px solid theme('colors.azurite');
+    outline-offset: 2px;
+  }
+
   .goal {
     @apply flex items-center gap-4 rounded-lg border border-gold/40 bg-deep/85 p-3;
   }

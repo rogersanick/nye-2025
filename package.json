@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
-    "db:setup": "node --env-file=.env.local scripts/setup-db.mjs"
+    "db:setup": "node --env-file=.env.local scripts/setup-db.mjs",
+    "import:last-year": "node --env-file=.env.local scripts/import-last-year.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

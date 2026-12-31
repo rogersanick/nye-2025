@@ -18,3 +18,8 @@ create table if not exists greg_updates (
   video_url text not null,
   created_at timestamptz not null default now()
 );
+
+-- How it went, added a year later by the person themselves. outcome is yes, partly or no.
+alter table goals add column if not exists outcome text;
+alter table goals add column if not exists outcome_note text;
+alter table goals add column if not exists outcome_at timestamptz;
