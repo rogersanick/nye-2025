@@ -23,7 +23,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   if (Date.now() >= DEADLINE.getTime()) {
-    return json({ error: 'The gate has closed. Goals locked at 9:00 PM Eastern.' }, 403)
+    return json({ error: 'The gate has closed. Goals locked at 10:00 PM Eastern.' }, 403)
   }
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
