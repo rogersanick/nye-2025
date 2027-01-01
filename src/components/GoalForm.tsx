@@ -83,7 +83,7 @@ export default function GoalForm({
       <div className="silk p-6 sm:p-10">
         <h3 className="font-display text-3xl">The gate has closed</h3>
         <p className="mt-3 max-w-prose text-lg">
-          Goals locked at 9:00 PM Eastern. The cats have gone through, and Greg has the list.
+          Goals locked at 10:00 PM Eastern. The cats have gone through, and Greg has the list.
         </p>
       </div>
     )

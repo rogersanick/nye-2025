@@ -151,8 +151,8 @@ export default function Party() {
                 </span>
               </h1>
               <p className="mt-4 max-w-lg text-lg leading-snug sm:text-xl">
-                Send in your goal for 2027. Tonight at 9:30 PM Eastern, Greg reads every goal aloud,
-                live from Denver, with commentary. Next year, you will be held accountable.
+                Send in your goal for 2027. Tonight at 10:30 PM Eastern, Greg reads every goal
+                aloud, live from Denver, with commentary. Next year, you will be held accountable.
               </p>
               <div className="mt-6 grid max-w-lg gap-3 sm:auto-cols-fr sm:grid-flow-col">
                 {update ? (
@@ -188,7 +188,7 @@ export default function Party() {
                       {timeLeft(DEADLINE.getTime() - now)}
                     </strong>
                     <span className="block text-base text-silk/80">
-                      9:00 PM Eastern, 7:00 PM in Denver
+                      10:00 PM Eastern, 8:00 PM in Denver
                     </span>
                   </>
                 )}

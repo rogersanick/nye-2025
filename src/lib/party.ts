@@ -2,12 +2,12 @@
 
 export const YEAR = 2027
 
-/** Goals lock at 9:00 PM Eastern on December 31, 2026 (7:00 PM in Denver). */
-export const DEADLINE = new Date('2027-01-01T02:00:00Z')
+/** Goals lock at 10:00 PM Eastern on December 31, 2026 (8:00 PM in Denver). */
+export const DEADLINE = new Date('2027-01-01T03:00:00Z')
 
 /** When Greg goes live: half an hour after the gate closes. */
 export const SHOW = new Date(DEADLINE.getTime() + 30 * 60_000)
-export const SHOW_TEXT = '9:30 PM Eastern, 7:30 PM in Denver'
+export const SHOW_TEXT = '10:30 PM Eastern, 8:30 PM in Denver'
 
 export const LIMITS = { name: 60, title: 90, text: 3000, note: 600 }
 
